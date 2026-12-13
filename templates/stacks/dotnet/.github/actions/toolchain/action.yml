@@ -1,0 +1,11 @@
+# Toolchain fuer .NET-Projekte (z. B. Avalonia). Wird von claude.yml und claude-fix.yml aufgerufen.
+name: Toolchain
+description: .NET SDK einrichten und Pakete wiederherstellen
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: "10.0.x"    # an das TargetFramework anpassen
+    - run: dotnet restore
+      shell: bash

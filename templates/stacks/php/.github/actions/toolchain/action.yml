@@ -1,0 +1,19 @@
+# Toolchain fuer PHP-Projekte. Wird von claude.yml und claude-fix.yml aufgerufen.
+name: Toolchain
+description: PHP und Composer einrichten, Abhaengigkeiten installieren
+runs:
+  using: composite
+  steps:
+    - uses: shivammathur/setup-php@v2
+      with:
+        php-version: "8.3"          # an das Projekt anpassen
+        tools: composer
+    - run: composer install --no-interaction --prefer-dist
+      shell: bash
+    # Fuer Nextcloud-Apps oder andere Projekte mit JS-Frontend zusaetzlich Node einkommentieren:
+    # - uses: actions/setup-node@v6
+    #   with:
+    #     node-version: "22"
+    #     cache: npm
+    # - run: npm ci
+    #   shell: bash

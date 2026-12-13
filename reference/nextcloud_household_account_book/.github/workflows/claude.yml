@@ -1,0 +1,57 @@
+# Ablage im Repo: .github/workflows/claude.yml
+# Claude reagiert auf das Label "claude" an einem Issue und auf @claude in Issue-/PR-Kommentaren und Reviews.
+name: Claude
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+
+concurrency:
+  group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+
+jobs:
+  claude:
+    if: >-
+      (github.event_name == 'issues' && github.event.label.name == 'claude') ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') &&
+        github.event.review.user.type != 'Bot')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      # --- Toolchain ---
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"          # an das Repo anpassen
+          tools: composer
+      - run: composer install --no-interaction --prefer-dist
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          label_trigger: claude
+          additional_permissions: |
+            actions: read
+          # gh pr create braucht kein eigenes GH_TOKEN: Die Action setzt es selbst auf das Token der
+          # Claude-App. Ein PR mit diesem Token startet Vibe Review, einer mit github.token nicht.
+          claude_args: |
+            --max-turns 60
+            --allowedTools "Bash(composer *),Bash(./vendor/bin/phpunit *),Bash(php *),Bash(gh pr create *),Bash(gh pr list *)"
+            --append-system-prompt "Wenn dir Informationen fehlen, um das Issue sicher umzusetzen, implementiere nichts. Beende deine Antwort dann mit einem Abschnitt, der mit der Zeile '### Rückfragen' beginnt, gefolgt von nummerierten Fragen. Die Antworten kommen später als neuer @claude-Kommentar. Wenn du ein Issue umgesetzt, committet und gepusht hast und für deinen Branch noch kein Pull Request existiert (gh pr list --head <branch>), öffne selbst einen mit gh pr create --base main --head <branch> --title '<Issue-Titel>' und einem Body mit kurzer Zusammenfassung, deinen Annahmen und der Zeile 'Closes #<Issue-Nummer>'. Nenne den Link zum Pull Request in deiner Antwort."

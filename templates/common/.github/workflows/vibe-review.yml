@@ -1,0 +1,87 @@
+# Vibe (Mistral) prueft jeden nicht-Entwurfs-PR. APPROVE: freigeben und mergen.
+# CHANGES: Review "Changes requested" mit "@claude ..."; das startet claude-fix.yml.
+# Nach 3 Vibe-Reviews: Label needs-human und Abbruch (Notbremse).
+name: Vibe Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: vibe-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Bot-Token erzeugen
+        id: bot
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.VIBE_APP_ID }}
+          private-key: ${{ secrets.VIBE_APP_PRIVATE_KEY }}
+
+      - name: Bisherige Runden zählen
+        id: rounds
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          n=$(gh api "repos/$REPO/pulls/$PR/reviews" \
+            --jq '[.[] | select(.user.login | startswith("m4ddin-vibe-reviewer"))] | length')
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+
+      - name: Notbremse nach 3 Runden
+        if: fromJSON(steps.rounds.outputs.count) >= 3
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          gh pr edit "$PR" --repo "$REPO" --add-label needs-human
+          gh pr comment "$PR" --repo "$REPO" --body "3 Review-Runden erreicht – bitte manuell prüfen."
+          exit 1
+
+      - name: Diff vorbereiten
+        run: |
+          mkdir -p .vibe-review
+          git diff "origin/${{ github.base_ref }}...HEAD" > .vibe-review/pr.diff
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Vibe installieren
+        run: uv tool install mistral-vibe
+
+      - name: Vibe Review ausführen
+        env:
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+        run: |
+          vibe -p "$(cat .github/vibe-review-prompt.md)" \
+            --max-turns 15 \
+            --enabled-tools read_file \
+            > vibe-out.txt
+          cat vibe-out.txt
+
+      - name: Ergebnis auf GitHub umsetzen
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          if grep -qE '^[*_ ]*VERDICT: APPROVE' vibe-out.txt; then
+            gh pr review "$PR" --repo "$REPO" --approve \
+              --body "$(grep -vE '^[*_ ]*VERDICT' vibe-out.txt)"
+            gh pr merge "$PR" --repo "$REPO" --squash --auto --delete-branch
+          elif grep -qE '^[*_ ]*VERDICT: CHANGES' vibe-out.txt; then
+            { echo "@claude bitte folgende Punkte aus dem Review umsetzen:"; echo;
+              grep -vE '^[*_ ]*VERDICT' vibe-out.txt; } > body.md
+            gh pr review "$PR" --repo "$REPO" --request-changes --body-file body.md
+          else
+            echo "Kein gültiges Urteil von Vibe" && exit 1
+          fi

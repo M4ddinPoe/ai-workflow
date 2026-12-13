@@ -1,0 +1,15 @@
+[Unit]
+Description=Claude <-> Matrix Bridge (Rueckfragen, Merge, needs-human)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=claude-matrix-bridge
+EnvironmentFile=/etc/claude-matrix-bridge/env
+ExecStart=/opt/claude-matrix-bridge/venv/bin/python /opt/claude-matrix-bridge/bridge.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
