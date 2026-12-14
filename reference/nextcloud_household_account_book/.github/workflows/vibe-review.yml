@@ -54,6 +54,7 @@ jobs:
         run: |
           mkdir -p .vibe-review
           git diff "origin/${{ github.base_ref }}...HEAD" > .vibe-review/pr.diff
+          git diff --stat "origin/${{ github.base_ref }}...HEAD" > .vibe-review/files.txt
 
       - uses: astral-sh/setup-uv@v5
 
@@ -65,7 +66,7 @@ jobs:
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
         run: |
           vibe -p "$(cat .github/vibe-review-prompt.md)" \
-            --max-turns 15 \
+            --max-turns 40 \
             --enabled-tools read_file \
             > vibe-out.txt
           cat vibe-out.txt
