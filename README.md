@@ -478,7 +478,8 @@ Ein Repo auf einen anderen Stack umstellen: einfach die `action.yml` im Repo aus
 | Keine Matrix-Nachricht, Log zeigt `ERROR Dev-Bot ist nicht im Raum` | Raum-ID falsch, oft mit angehängtem `:domain` | Raum-ID exakt aus Element übernehmen (Raumversion 12 hat keinen Domain-Teil) |
 | `RoomSendError: M_UNKNOWN non-create event for room of unknown version` | dasselbe: unbekannte Raum-ID | wie oben |
 | `WARNING Raum … ist verschluesselt` | E2E-verschlüsselter Raum | neuen Raum ohne Verschlüsselung anlegen (3.5) |
-| Antwort in Matrix kommt nicht im Issue an | Nicht mit *Antworten* reagiert, falscher Absender (`MATRIX_OWNER`) oder verschlüsselter Raum | Antworten-Funktion benutzen; ❌ an der Nachricht heißt: GitHub-Kommentar fehlgeschlagen, siehe Log |
+| Antwort in Matrix kommt nicht im Issue an | Nicht mit *Antworten* oder im Thread reagiert, falscher Absender (`MATRIX_OWNER`) oder verschlüsselter Raum | `journalctl -u claude-matrix-bridge -f` nennt den Grund („Nachricht ignoriert: …“). Antworten-Funktion oder Thread benutzen; ❌ an der Nachricht heißt: GitHub-Kommentar fehlgeschlagen |
+| `@claude`-Kommentar startet Claude nicht | `@claude` erst nachträglich in den Kommentar eingefügt | Bearbeitete Kommentare lösen nichts aus. Einen neuen Kommentar schreiben |
 | `Fehler beim Abfragen von <repo>` mit 404 | Bridge-Token hat keinen Zugriff auf das Repo | Repo im Fine-grained Token freigeben |
 | Nach der Matrix-Antwort startet Claude nicht | Kommentar stammt von einem Konto ohne Schreibrechte | Bridge-Token muss von dir (Repo-Owner) sein |
 
