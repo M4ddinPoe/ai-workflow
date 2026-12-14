@@ -1,8 +1,13 @@
+# Claude setzt die Punkte aus einem Vibe-Review ("Changes requested") um und pusht auf den PR-Branch.
+# Der Push startet Vibe Review erneut. Aendert Claude nichts, bekommt der PR das Label needs-human.
 name: Claude Fix
 
 on:
   pull_request_review:
     types: [submitted]
+
+concurrency:
+  group: claude-fix-${{ github.event.pull_request.number }}
 
 jobs:
   fix:
@@ -10,16 +15,20 @@ jobs:
       github.event.review.state == 'changes_requested' &&
       startsWith(github.event.review.user.login, 'm4ddin-vibe-reviewer')
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: write
       pull-requests: write
       issues: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
+
+      - uses: ./.github/actions/toolchain
+        id: toolchain
 
       - uses: anthropics/claude-code-action@v1
         with:
@@ -39,7 +48,7 @@ jobs:
             was du geändert hast.
           claude_args: >-
             --max-turns 30
-            --allowedTools "Bash(git:*),Bash(npm test:*),Edit,Read,Write"
+            --allowedTools "Bash(git *),Edit,Read,Write,${{ steps.toolchain.outputs.allowed-tools }}"
 
       # Hat Claude nichts gepusht (Einwaende gegen das Review oder Fehler), startet Vibe nicht erneut
       # und der Loop wuerde stillschweigend stehen bleiben. Dann den Menschen holen.

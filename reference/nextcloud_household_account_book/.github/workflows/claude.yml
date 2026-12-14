@@ -1,5 +1,6 @@
-# Ablage im Repo: .github/workflows/claude.yml
-# Claude reagiert auf das Label "claude" an einem Issue und auf @claude in Issue-/PR-Kommentaren und Reviews.
+# Claude arbeitet Issues ab: Label "claude" an einem Issue oder "@claude" in einem Kommentar.
+# Stack-unabhaengig. Toolchain und erlaubte Build-/Test-Befehle kommen aus
+# .github/actions/toolchain/action.yml (siehe README).
 name: Claude
 
 on:
@@ -17,6 +18,7 @@ concurrency:
 
 jobs:
   claude:
+    # Reviews von Bots (Vibe) behandelt claude-fix.yml, deshalb hier ausgeschlossen.
     if: >-
       (github.event_name == 'issues' && github.event.label.name == 'claude') ||
       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
@@ -36,12 +38,8 @@ jobs:
         with:
           fetch-depth: 1
 
-      # --- Toolchain ---
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"          # an das Repo anpassen
-          tools: composer
-      - run: composer install --no-interaction --prefer-dist
+      - uses: ./.github/actions/toolchain
+        id: toolchain
 
       - uses: anthropics/claude-code-action@v1
         with:
@@ -53,5 +51,5 @@ jobs:
           # Claude-App. Ein PR mit diesem Token startet Vibe Review, einer mit github.token nicht.
           claude_args: |
             --max-turns 60
-            --allowedTools "Bash(composer *),Bash(./vendor/bin/phpunit *),Bash(php *),Bash(gh pr create *),Bash(gh pr list *)"
+            --allowedTools "Bash(gh pr create *),Bash(gh pr list *),${{ steps.toolchain.outputs.allowed-tools }}"
             --append-system-prompt "Wenn dir Informationen fehlen, um das Issue sicher umzusetzen, implementiere nichts. Beende deine Antwort dann mit einem Abschnitt, der mit der Zeile '### Rückfragen' beginnt, gefolgt von nummerierten Fragen. Die Antworten kommen später als neuer @claude-Kommentar. Wenn du ein Issue umgesetzt, committet und gepusht hast und für deinen Branch noch kein Pull Request existiert (gh pr list --head <branch>), öffne selbst einen mit gh pr create --base main --head <branch> --title '<Issue-Titel>' und einem Body mit kurzer Zusammenfassung, deinen Annahmen und der Zeile 'Closes #<Issue-Nummer>'. Nenne den Link zum Pull Request in deiner Antwort."

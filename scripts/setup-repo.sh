@@ -9,7 +9,7 @@
 #   1. Workflows, Vibe-Prompt und die Toolchain des Stacks in den lokalen Klon kopieren
 #      (auf einem neuen Branch chore/ai-workflow, ohne Commit)
 #   2. Labels "claude" und "needs-human" anlegen
-#   3. Repo-Variablen CLAUDE_ALLOWED_TOOLS und VIBE_APP_ID setzen
+#   3. Repo-Variable VIBE_APP_ID setzen
 #   4. Fehlende Secrets abfragen und setzen (CLAUDE_CODE_OAUTH_TOKEN, MISTRAL_API_KEY, VIBE_APP_PRIVATE_KEY)
 #
 # Voraussetzungen: gh (angemeldet, mit Admin-Rechten auf das Repo), git.
@@ -37,8 +37,7 @@ echo "== 2. Labels"
 gh label create claude      --repo "$REPO" --color 7057ff --description "Claude soll dieses Issue umsetzen" --force
 gh label create needs-human --repo "$REPO" --color b60205 --description "Claude und Vibe einigen sich nicht" --force
 
-echo "== 3. Variablen"
-gh variable set CLAUDE_ALLOWED_TOOLS --repo "$REPO" --body "$(tr -d '\n' < "$STACK_DIR/allowed-tools.txt")"
+echo "== 3. Variable"
 if [ -z "${VIBE_APP_ID:-}" ]; then read -rp "App-ID der Vibe-GitHub-App: " VIBE_APP_ID; fi
 gh variable set VIBE_APP_ID --repo "$REPO" --body "$VIBE_APP_ID"
 
@@ -63,7 +62,7 @@ cat <<MSG
 
 Fertig. Noch von Hand (siehe README, Kapitel "Weitere Repos einrichten"):
   - Claude-App und Vibe-App auf $REPO installieren bzw. freigeben
-  - Toolchain in $CLONE/.github/actions/toolchain/action.yml pruefen (Versionen, Ordner)
+  - Toolchain in $CLONE/.github/actions/toolchain/action.yml pruefen (Versionen, Ordner, erlaubte Befehle)
   - Im Klon committen, pushen, PR oeffnen und mergen
   - Repo in GH_REPOS der Matrix-Bridge und im Bridge-Token freigeben, Bridge neu starten
 MSG

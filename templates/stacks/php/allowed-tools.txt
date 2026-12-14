@@ -1,1 +1,0 @@
-Bash(composer *),Bash(./vendor/bin/phpunit *),Bash(php *)

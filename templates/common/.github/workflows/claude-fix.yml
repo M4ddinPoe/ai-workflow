@@ -28,6 +28,7 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/toolchain
+        id: toolchain
 
       - uses: anthropics/claude-code-action@v1
         with:
@@ -47,7 +48,7 @@ jobs:
             was du geändert hast.
           claude_args: >-
             --max-turns 30
-            --allowedTools "Bash(git *),Edit,Read,Write,${{ vars.CLAUDE_ALLOWED_TOOLS }}"
+            --allowedTools "Bash(git *),Edit,Read,Write,${{ steps.toolchain.outputs.allowed-tools }}"
 
       # Hat Claude nichts gepusht (Einwaende gegen das Review oder Fehler), startet Vibe nicht erneut
       # und der Loop wuerde stillschweigend stehen bleiben. Dann den Menschen holen.

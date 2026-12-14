@@ -1,0 +1,28 @@
+# Toolchain fuer diese Nextcloud-App (PHP-Backend, Vue-Frontend). Wird von claude.yml und
+# claude-fix.yml aufgerufen. Sie stellt alles bereit, was ./verify.sh braucht.
+name: Toolchain
+description: PHP, Composer und Node einrichten, Abhaengigkeiten installieren
+outputs:
+  allowed-tools:
+    description: Befehle, die Claude zum Bauen und Testen ausfuehren darf (fuer --allowedTools)
+    value: ${{ steps.tools.outputs.allowed }}
+runs:
+  using: composite
+  steps:
+    # Erlaubte Befehle fuer Claude, kommagetrennt. So eng wie moeglich halten.
+    - id: tools
+      shell: bash
+      run: echo 'allowed=Bash(./verify.sh),Bash(./verify.sh *),Bash(composer *),Bash(./vendor/bin/*),Bash(php *),Bash(npm ci),Bash(npm ci *),Bash(npm run *),Bash(npm test),Bash(npm test *)' >> "$GITHUB_OUTPUT"
+    - uses: shivammathur/setup-php@v2
+      with:
+        php-version: "8.4"          # passend zu config.platform.php in composer.json
+        extensions: intl
+        tools: composer
+    - run: composer install --no-interaction --prefer-dist
+      shell: bash
+    - uses: actions/setup-node@v6
+      with:
+        node-version: "22"
+        cache: npm
+    - run: npm ci --no-audit --no-fund
+      shell: bash

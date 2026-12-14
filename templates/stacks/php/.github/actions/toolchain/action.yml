@@ -1,9 +1,17 @@
 # Toolchain fuer PHP-Projekte. Wird von claude.yml und claude-fix.yml aufgerufen.
 name: Toolchain
 description: PHP und Composer einrichten, Abhaengigkeiten installieren
+outputs:
+  allowed-tools:
+    description: Befehle, die Claude zum Bauen und Testen ausfuehren darf (fuer --allowedTools)
+    value: ${{ steps.tools.outputs.allowed }}
 runs:
   using: composite
   steps:
+    # Erlaubte Befehle fuer Claude, kommagetrennt. So eng wie moeglich halten.
+    - id: tools
+      shell: bash
+      run: echo 'allowed=Bash(composer *),Bash(./vendor/bin/phpunit *),Bash(php *)' >> "$GITHUB_OUTPUT"
     - uses: shivammathur/setup-php@v2
       with:
         php-version: "8.3"          # an das Projekt anpassen

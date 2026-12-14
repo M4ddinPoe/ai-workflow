@@ -1,3 +1,6 @@
+# Vibe (Mistral) prueft jeden nicht-Entwurfs-PR. APPROVE: freigeben und mergen.
+# CHANGES: Review "Changes requested" mit "@claude ..."; das startet claude-fix.yml.
+# Nach 3 Vibe-Reviews: Label needs-human und Abbruch (Notbremse).
 name: Vibe Review
 
 on:
@@ -35,7 +38,7 @@ jobs:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           n=$(gh api "repos/$REPO/pulls/$PR/reviews" \
-            --jq '[.[] | select(.user.login | startswith("vibe-reviewer"))] | length')
+            --jq '[.[] | select(.user.login | startswith("m4ddin-vibe-reviewer"))] | length')
           echo "count=$n" >> "$GITHUB_OUTPUT"
 
       - name: Notbremse nach 3 Runden
@@ -63,7 +66,7 @@ jobs:
         run: |
           vibe -p "$(cat .github/vibe-review-prompt.md)" \
             --max-turns 15 \
-            --enabled-tools read_file --enabled-tools grep \
+            --enabled-tools read_file \
             > vibe-out.txt
           cat vibe-out.txt
 

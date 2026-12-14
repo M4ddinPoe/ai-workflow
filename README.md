@@ -3,7 +3,7 @@
 Dieses Repo beschreibt und enthält alles, damit Claude in meinen GitHub-Repos Issues selbstständig umsetzt,
 Vibe die Pull Requests prüft und ich über Matrix Bescheid bekomme und Rückfragen beantworten kann.
 
-Stand: 13.12.2026. Im Einsatz und getestet in `nextcloud_household_account_book`.
+Stand: 14.12.2026. Im Einsatz und getestet in `nextcloud_household_account_book`.
 
 ## Inhalt
 
@@ -16,7 +16,7 @@ Stand: 13.12.2026. Im Einsatz und getestet in `nextcloud_household_account_book`
 7. [Täglicher Gebrauch](#7-täglicher-gebrauch)
 8. [Fehlersuche](#8-fehlersuche)
 9. [Kosten](#9-kosten)
-10. [Unterschiede zum Nextcloud-Repo und offene Punkte](#10-unterschiede-zum-nextcloud-repo-und-offene-punkte)
+10. [Beispiel: nextcloud_household_account_book](#10-beispiel-nextcloud_household_account_book)
 
 ---
 
@@ -90,8 +90,7 @@ templates/
     workflows/vibe-review.yml
     vibe-review-prompt.md
   stacks/<stack>/                 je Toolchain eine Variante
-    .github/actions/toolchain/action.yml
-    allowed-tools.txt             Befehle, die Claude zum Bauen und Testen ausführen darf
+    .github/actions/toolchain/action.yml   Toolchain und erlaubte Befehle für Claude
     (vorhanden: php, dotnet, android, dotnet-angular)
 scripts/
   setup-repo.sh                   richtet ein weiteres Repo ein (Kapitel 5)
@@ -102,10 +101,10 @@ matrix-bridge/
   claude-matrix-bridge.service    systemd-Unit
 reference/
   nextcloud_household_account_book/.github/
-                                  1:1-Kopie der Dateien, wie sie dort aktuell laufen
+                                  vollständiges Beispiel: so ist es im Nextcloud-Repo eingerichtet
 ```
 
-`templates/` ist die verallgemeinerte Fassung von `reference/`. Die Unterschiede stehen in Kapitel 10.
+`reference/` zeigt ein fertig eingerichtetes Repo (PHP + Node), siehe Kapitel 10.
 
 ---
 
@@ -265,8 +264,8 @@ Danach Label und Issue wieder entfernen. Das startet weder Claude noch Vibe.
 
 Wichtige Einstellungen in `claude_args`:
 - `--max-turns 60`: Obergrenze für die Schritte eines Laufs.
-- `--allowedTools`: `gh pr create`/`gh pr list` (damit Claude den PR selbst öffnet) plus der Inhalt der
-  Repo-Variablen `CLAUDE_ALLOWED_TOOLS` (Build- und Testbefehle des Stacks).
+- `--allowedTools`: `gh pr create`/`gh pr list` (damit Claude den PR selbst öffnet) plus die Build- und Testbefehle,
+  die die Toolchain-Action als Output `allowed-tools` liefert.
 - `--append-system-prompt`: zwei Regeln.
   1. Fehlen Infos, implementiert Claude nichts und schreibt einen Abschnitt `### Rückfragen`. Das ist das Signal für die Matrix-Bridge.
   2. Nach der Umsetzung öffnet Claude selbst einen PR mit `Closes #N`. Ohne diese Regel postet die Action nur einen „Create PR“-Link.
@@ -308,17 +307,19 @@ Den Prüfumfang steuerst du in `vibe-review-prompt.md`.
 
 ### 4.4 `.github/actions/toolchain/action.yml` – Toolchain je Stack
 
-Eine kleine Composite Action, die `claude.yml` und `claude-fix.yml` gemeinsam nutzen. Damit unterscheidet sich zwischen
-den Repos nur diese eine Datei und die Variable `CLAUDE_ALLOWED_TOOLS`.
+Eine kleine Composite Action, die `claude.yml` und `claude-fix.yml` gemeinsam nutzen. Sie installiert die Toolchain und
+liefert als Output `allowed-tools` die Befehle, die Claude ausführen darf (erster Schritt `id: tools` in der Datei).
+Damit unterscheidet sich zwischen den Repos nur diese eine Datei; die drei Workflows sind überall identisch.
 
-| Stack | Inhalt der Toolchain | `CLAUDE_ALLOWED_TOOLS` |
+| Stack | Inhalt der Toolchain | Erlaubte Befehle |
 |---|---|---|
 | `php` | PHP 8.3, Composer, `composer install` (Node optional einkommentieren) | `Bash(composer *),Bash(./vendor/bin/phpunit *),Bash(php *)` |
 | `dotnet` | .NET 10, `dotnet restore` | `Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *)` |
 | `android` | Java 17 (Temurin), Gradle; Android SDK ist auf dem Runner vorinstalliert | `Bash(./gradlew *)` |
 | `dotnet-angular` | .NET 10 + Node 22, `npm ci` im Ordner `frontend` | .NET-Befehle plus `Bash(npm ci *),Bash(npm test *),Bash(npm run *),Bash(npx ng *)` |
 
-Hat ein Projekt ein eigenes Prüfskript (z. B. `./verify.sh`), ergänze es in `CLAUDE_ALLOWED_TOOLS`, z. B. `…,Bash(./verify.sh)`.
+Hat ein Projekt ein eigenes Prüfskript (z. B. `./verify.sh`), ergänze es in der Zeile `allowed=…`, z. B. `…,Bash(./verify.sh)`.
+Die Schreibweise `Bash(befehl *)` erlaubt den Befehl mit beliebigen Argumenten; für den Aufruf ganz ohne Argumente zusätzlich `Bash(befehl)` eintragen.
 
 ### 4.5 Labels und Secrets je Repo
 
@@ -330,7 +331,6 @@ Hat ein Projekt ein eigenes Prüfskript (z. B. `./verify.sh`), ergänze es in `C
 | Secret | `MISTRAL_API_KEY` | aus 3.4 |
 | Secret | `VIBE_APP_PRIVATE_KEY` | Inhalt der `.pem` aus 3.3 |
 | Variable | `VIBE_APP_ID` | App ID aus 3.3 |
-| Variable | `CLAUDE_ALLOWED_TOOLS` | aus `templates/stacks/<stack>/allowed-tools.txt` |
 
 ### 4.6 `bridge.py` – Matrix-Bridge
 
@@ -347,7 +347,8 @@ Antwortest du in Matrix mit der **Antworten**-Funktion auf eine Rückfrage, schr
 Der Kommentar startet Claude erneut. Eine normale Nachricht ohne Antwort-Bezug wird ignoriert.
 
 Beim allerersten Start merkt sich die Bridge nur den aktuellen Stand und meldet nichts Älteres.
-Eine Meldung, deren Senden fehlschlägt, wird nicht erneut gesendet (steht im Log als `ERROR Senden … fehlgeschlagen`).
+Schlägt das Senden fehl (Log: `ERROR Senden … fehlgeschlagen`), setzt die Bridge ihren Stand für dieses Repo zurück und
+versucht es beim nächsten Durchlauf erneut. Im Fehlerfall kann eine Meldung daher doppelt ankommen, verloren geht keine.
 
 ---
 
@@ -374,7 +375,7 @@ VIBE_APP_ID=123456 VIBE_KEY_FILE=~/keys/m4ddin-vibe-reviewer.pem \
 Das Skript
 1. legt im Klon den Branch `chore/ai-workflow` an und kopiert Workflows, Vibe-Prompt und Toolchain hinein (ohne Commit),
 2. legt die Labels `claude` und `needs-human` an,
-3. setzt die Variablen `CLAUDE_ALLOWED_TOOLS` und `VIBE_APP_ID`,
+3. setzt die Variable `VIBE_APP_ID`,
 4. fragt fehlende Secrets ab (`CLAUDE_CODE_OAUTH_TOKEN`, `MISTRAL_API_KEY`) und setzt sie samt `VIBE_APP_PRIVATE_KEY`.
 
 Vorhandene Secrets lässt es unverändert. Du kannst es gefahrlos mehrfach laufen lassen.
@@ -384,7 +385,8 @@ Vorhandene Secrets lässt es unverändert. Du kannst es gefahrlos mehrfach laufe
 1. **Apps freigeben:** Claude-App (<https://github.com/apps/claude>) und Vibe-App
    (GitHub → Settings → Applications → `m4ddin-vibe-reviewer` → Configure) für das neue Repo freigeben.
 2. **Toolchain prüfen:** `.github/actions/toolchain/action.yml` im Klon öffnen und Versionen bzw. Ordner anpassen
-   (PHP-Version, `dotnet-version`, Java-Version, Angular-Ordner).
+   (PHP-Version, `dotnet-version`, Java-Version, Angular-Ordner) und die erlaubten Befehle in der Zeile `allowed=…` ergänzen,
+   z. B. um ein eigenes Prüfskript.
 3. **Committen und mergen:**
    ```bash
    cd ~/code/NeuesRepo
@@ -407,7 +409,7 @@ Dieselben Schritte über die Weboberfläche:
 1. `templates/common/.github/` und `templates/stacks/<stack>/.github/` in das Repo kopieren.
 2. Settings → Secrets and variables → Actions:
    - *Secrets*: `CLAUDE_CODE_OAUTH_TOKEN`, `MISTRAL_API_KEY`, `VIBE_APP_PRIVATE_KEY`
-   - *Variables*: `VIBE_APP_ID`, `CLAUDE_ALLOWED_TOOLS` (Inhalt von `allowed-tools.txt`)
+   - *Variables*: `VIBE_APP_ID`
 3. Issues → Labels: `claude` und `needs-human` anlegen.
 4. Weiter mit 5.3.
 
@@ -416,7 +418,7 @@ Dieselben Schritte über die Weboberfläche:
 - [ ] `CLAUDE.md` im Repo
 - [ ] Claude-App und Vibe-App für das Repo freigegeben
 - [ ] Secrets `CLAUDE_CODE_OAUTH_TOKEN`, `MISTRAL_API_KEY`, `VIBE_APP_PRIVATE_KEY`
-- [ ] Variablen `VIBE_APP_ID`, `CLAUDE_ALLOWED_TOOLS`
+- [ ] Variable `VIBE_APP_ID`
 - [ ] Labels `claude`, `needs-human`
 - [ ] Workflows und Toolchain auf `main`
 - [ ] Repo im Bridge-Token und in `GH_REPOS`, Bridge neu gestartet
@@ -428,13 +430,13 @@ Dieselben Schritte über die Weboberfläche:
 
 1. Ordner kopieren: `cp -r templates/stacks/dotnet templates/stacks/<neu>`
 2. `templates/stacks/<neu>/.github/actions/toolchain/action.yml` anpassen. Das ist eine Composite Action:
-   jeder `run:`-Schritt braucht `shell: bash`, und `uses:`-Schritte (z. B. `actions/setup-python@v6`) sind erlaubt.
-3. `templates/stacks/<neu>/allowed-tools.txt`: die Befehle, die Claude zum Bauen, Testen und Formatieren ausführen darf,
-   kommagetrennt in einer Zeile, z. B. `Bash(pytest *),Bash(ruff *)`. So eng wie möglich halten.
-4. Die Tabelle in 4.4 ergänzen.
+   - Den ersten Schritt (`id: tools`) behalten und in `allowed=…` die Befehle eintragen, die Claude zum Bauen, Testen und
+     Formatieren ausführen darf, kommagetrennt, z. B. `allowed=Bash(pytest *),Bash(ruff *)`. So eng wie möglich halten.
+   - Danach die Installationsschritte. Jeder `run:`-Schritt braucht `shell: bash`, `uses:`-Schritte
+     (z. B. `actions/setup-python@v6`) sind erlaubt.
+3. Die Tabelle in 4.4 ergänzen.
 
-Ein Repo auf einen anderen Stack umstellen: neue `action.yml` ins Repo kopieren und die Variable ändern
-(`gh variable set CLAUDE_ALLOWED_TOOLS --repo <owner/repo> --body "…"`).
+Ein Repo auf einen anderen Stack umstellen: einfach die `action.yml` im Repo austauschen.
 
 ---
 
@@ -459,7 +461,7 @@ Ein Repo auf einen anderen Stack umstellen: neue `action.yml` ins Repo kopieren 
 | Claude hat umgesetzt, aber keinen PR geöffnet | Standardverhalten der Action: nur „Create PR“-Link | `gh pr create` in `--allowedTools` und die PR-Regel im `--append-system-prompt` (in den Vorlagen enthalten). Bis dahin den Link im Issue-Kommentar anklicken. |
 | Claude Fix läuft nie (Status *skipped*) | Bot-Login im `if:` stimmt nicht | Login muss mit `m4ddin-vibe-reviewer` beginnen; `allowed_bots` gesetzt |
 | Vibe-Job rot mit „Kein gültiges Urteil von Vibe“ | Urteil nicht erkannt | Vorlage erkennt auch `**VERDICT: …**`; Ausgabe im Log von „Vibe Review ausführen“ prüfen |
-| Notbremse greift nie | Reviews werden mit falschem Login gezählt | `startswith("m4ddin-vibe-reviewer")` in `vibe-review.yml` (siehe Kapitel 10) |
+| Notbremse greift nie | Reviews werden mit falschem Login gezählt | `startswith("m4ddin-vibe-reviewer")` in `vibe-review.yml` |
 | Claude-Lauf endet sofort mit „Exiting due to workflow validation skip“ | Workflow-Datei auf dem Branch weicht von `main` ab | Erst mergen, dann wirkt die Änderung |
 | Keine Matrix-Nachricht, Log zeigt `ERROR Dev-Bot ist nicht im Raum` | Raum-ID falsch, oft mit angehängtem `:domain` | Raum-ID exakt aus Element übernehmen (Raumversion 12 hat keinen Domain-Teil) |
 | `RoomSendError: M_UNKNOWN non-create event for room of unknown version` | dasselbe: unbekannte Raum-ID | wie oben |
@@ -503,28 +505,29 @@ Preise ändern sich. Vor größeren Entscheidungen auf den Preisseiten von Anthr
 
 ---
 
-## 10. Unterschiede zum Nextcloud-Repo und offene Punkte
+## 10. Beispiel: nextcloud_household_account_book
 
-`reference/nextcloud_household_account_book/` enthält die Dateien genau so, wie sie dort aktuell auf `main` laufen.
-Die Vorlagen in `templates/` weichen bewusst ab:
+Das Nextcloud-Repo ist seit dem 14.12.2026 auf die Vorlagen umgestellt (PR #24). `reference/` enthält genau diese Dateien.
+Die einzige Besonderheit ist die Toolchain: Die App hat ein PHP-Backend und ein Vue-Frontend, und `./verify.sh` braucht beides.
 
-| Punkt | Nextcloud-Repo (aktuell) | Vorlage |
-|---|---|---|
-| Notbremse zählt Reviews von | `vibe-reviewer…` → **zählt nie, Notbremse greift nicht** | `m4ddin-vibe-reviewer…` |
-| Vibe `--enabled-tools` | `read_file` und `grep` (grep gibt es nicht, Vibe ignoriert es mit Warnung) | nur `read_file` |
-| Toolchain | PHP direkt in `claude.yml`; `claude-fix.yml` ohne Toolchain, kann also nicht testen | gemeinsame `.github/actions/toolchain` in beiden Workflows |
-| Erlaubte Befehle | fest in den Workflows; Claude Fix nur `npm test` | Variable `CLAUDE_ALLOWED_TOOLS`, in beiden Workflows gleich |
-| `claude-fix.yml` | ohne `concurrency` | `concurrency` je PR, damit sich zwei Fix-Läufe nicht überholen |
+- PHP 8.4 (wie `config.platform.php` in `composer.json`) mit der Erweiterung `intl`, Composer, `composer install`
+- Node 22 (wie `engines` in `package.json`), `npm ci`
+- Erlaubte Befehle: `./verify.sh`, `composer`, `./vendor/bin/*`, `php`, `npm ci`, `npm run`, `npm test`
 
-**Empfehlung für das Nextcloud-Repo:** Mindestens den Zähler der Notbremse korrigieren (eine Zeile in `vibe-review.yml`).
-Am einfachsten übernimmst du die Vorlagen mit `scripts/setup-repo.sh M4ddinPoe/nextcloud_household_account_book php <klon>`
-und ergänzt in der Toolchain Node (Kommentarblock), weil `verify.sh` auch `npm` braucht.
-In `CLAUDE_ALLOWED_TOOLS` dann zusätzlich `Bash(./verify.sh),Bash(npm ci *),Bash(npm run *)` eintragen. Als Draft-PR öffnen.
+Vor der Umstellung gab es dort diese Fehler, die in den Vorlagen behoben sind:
 
-**Offene Punkte:**
-- Rückfragen werden nur aus Kommentaren von `claude[bot]` erkannt, nicht aus PR-Reviews.
-- Fehlgeschlagene Matrix-Meldungen werden nicht wiederholt.
-- Das Claude-Token läuft nach einem Jahr ab. Termin im Kalender setzen.
+| Problem | Folge |
+|---|---|
+| Claude Fix reagierte auf `vibe-reviewer…` statt `m4ddin-vibe-reviewer[bot]` | Claude Fix lief nie (behoben am 13.12., PR #19) |
+| Claude öffnete keinen PR | nur „Create PR“-Link im Issue (behoben am 13.12., PR #21) |
+| Vibe-Urteil in Fettdruck nicht erkannt | Vibe-Job brach ohne Review ab (behoben am 13.12., PR #21) |
+| Notbremse zählte Reviews von `vibe-reviewer…` | Zähler blieb 0, nach 3 Runden kein Abbruch (behoben in PR #24) |
+| Claude Fix ohne Toolchain | konnte weder testen noch `verify.sh` ausführen (behoben in PR #24) |
+
+**Bekannte Grenzen:**
+- Rückfragen erkennt die Bridge nur in Kommentaren von `claude[bot]`. Das reicht, weil Claude über die Action immer
+  per Kommentar antwortet.
+- Das Claude-Token läuft nach einem Jahr ab. Termin im Kalender setzen (siehe 3.1).
 
 ### Optional: Worker auf dem Raspberry Pi (Variante A)
 

@@ -148,13 +148,25 @@ async def send(text):
 async def poll_loop():
     while True:
         for repo in REPOS:
+            # Stand vor dem Abfragen sichern: Scheitert das Senden, wird er zurueckgesetzt und
+            # die Meldungen kommen beim naechsten Durchlauf erneut.
+            before = json.loads(json.dumps({"repo": state["repos"].get(repo, {}),
+                                            "seen": state["seen_questions"]}))
             try:
                 msgs = await asyncio.to_thread(poll_repo, repo)
                 if msgs:
                     log.info("%s: %d neue Meldung(en)", repo, len(msgs))
-                for text, link in msgs:
+                for index, (text, link) in enumerate(msgs):
                     event_id = await send(text)
-                    if link and event_id:
+                    if not event_id:
+                        # Lieber eine Meldung doppelt als gar nicht: schon gesendete dieses
+                        # Durchlaufs (index > 0) kommen beim naechsten Mal noch einmal.
+                        state["repos"][repo] = before["repo"]
+                        state["seen_questions"] = before["seen"]
+                        log.warning("%s: Senden fehlgeschlagen, neuer Versuch in %d s (%d davon schon gesendet)",
+                                    repo, POLL_SECONDS, index)
+                        break
+                    if link:
                         state["map"][event_id] = list(link)
                 save_state()
             except Exception:

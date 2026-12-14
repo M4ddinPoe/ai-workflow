@@ -1,9 +1,17 @@
 # Toolchain fuer Android (Gradle). Das Android SDK ist auf ubuntu-latest vorinstalliert.
 name: Toolchain
 description: Java und Gradle einrichten
+outputs:
+  allowed-tools:
+    description: Befehle, die Claude zum Bauen und Testen ausfuehren darf (fuer --allowedTools)
+    value: ${{ steps.tools.outputs.allowed }}
 runs:
   using: composite
   steps:
+    # Erlaubte Befehle fuer Claude, kommagetrennt. So eng wie moeglich halten.
+    - id: tools
+      shell: bash
+      run: echo 'allowed=Bash(./gradlew *)' >> "$GITHUB_OUTPUT"
     - uses: actions/setup-java@v5
       with:
         distribution: temurin

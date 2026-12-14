@@ -1,1 +1,0 @@
-Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *),Bash(npm ci *),Bash(npm test *),Bash(npm run *),Bash(npx ng *)
