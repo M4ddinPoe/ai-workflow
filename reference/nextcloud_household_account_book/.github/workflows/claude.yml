@@ -36,6 +36,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          # Sonst pusht git mit dem Workflow-Token (github-actions[bot]); solche Pushes
+          # starten Vibe Review nur nach manuellem "Approve and run". Die Action setzt Claudes App-Token.
+          persist-credentials: false
           fetch-depth: 1
 
       - uses: ./.github/actions/toolchain
