@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 import requests
-from nio import AsyncClient, RoomMessageText
+from nio import AsyncClient, MegolmEvent, RoomMessageText
 
 log = logging.getLogger("bridge")
 
@@ -182,12 +182,29 @@ def strip_reply_fallback(body):
     return "\n".join(lines).strip()
 
 
-async def on_message(room, event):
-    if room.room_id != MATRIX_ROOM or event.sender != MATRIX_OWNER:
-        return
-    relates = event.source.get("content", {}).get("m.relates_to", {})
+def reply_target(event):
+    """Event-ID der Nachricht, auf die geantwortet wurde (normale Antwort oder Thread)."""
+    relates = event.source.get("content", {}).get("m.relates_to", {}) or {}
     target = (relates.get("m.in_reply_to") or {}).get("event_id")
-    if not target or target not in state["map"]:
+    if relates.get("rel_type") == "m.thread":
+        # Antwort im Thread: der Thread-Start ist die Rueckfrage
+        return relates.get("event_id") or target
+    return target
+
+
+async def on_message(room, event):
+    if room.room_id != MATRIX_ROOM or event.sender == MATRIX_USER:
+        return
+    if event.sender != MATRIX_OWNER:
+        log.info("Nachricht von %s ignoriert: nur %s (MATRIX_OWNER) wird weitergeleitet",
+                 event.sender, MATRIX_OWNER)
+        return
+    target = reply_target(event)
+    if not target:
+        log.info("Nachricht ignoriert: keine Antwort auf eine Rueckfrage (bitte \"Antworten\" benutzen)")
+        return
+    if target not in state["map"]:
+        log.info("Antwort ignoriert: %s ist keine bekannte Rueckfrage", target)
         return
     repo, num = state["map"][target]
     answer = strip_reply_fallback(event.body)
@@ -196,12 +213,19 @@ async def on_message(room, event):
     try:
         await asyncio.to_thread(gh_post, f"/repos/{OWNER}/{repo}/issues/{num}/comments",
                                 {"body": f"@claude Antwort auf deine Rückfragen:\n\n{answer}"})
+        log.info("Antwort an %s#%s weitergeleitet", repo, num)
         key = "✅"
     except Exception:
         log.exception("Kommentar an %s#%s fehlgeschlagen", repo, num)
         key = "❌"
     await client.room_send(MATRIX_ROOM, "m.reaction", {
         "m.relates_to": {"rel_type": "m.annotation", "event_id": event.event_id, "key": key}})
+
+
+async def on_encrypted(room, event):
+    if room.room_id == MATRIX_ROOM:
+        log.warning("Verschluesselte Nachricht von %s kann nicht gelesen werden. "
+                    "Der Raum muss unverschluesselt sein.", event.sender)
 
 
 async def main():
@@ -215,6 +239,7 @@ async def main():
     await client.join(MATRIX_ROOM)
     await client.sync(timeout=10000, full_state=True)  # alte Nachrichten nicht erneut verarbeiten
     client.add_event_callback(on_message, RoomMessageText)
+    client.add_event_callback(on_encrypted, MegolmEvent)
     room = client.rooms.get(MATRIX_ROOM)
     if room is None:
         log.error("Dev-Bot ist nicht im Raum %s", MATRIX_ROOM)
