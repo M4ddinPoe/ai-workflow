@@ -1,0 +1,71 @@
+# Claude setzt die Punkte aus einem Vibe-Review ("Changes requested") um und pusht auf den PR-Branch.
+# Der Push startet Vibe Review erneut. Aendert Claude nichts, bekommt der PR das Label needs-human.
+name: Claude Fix
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+concurrency:
+  group: claude-fix-${{ github.event.pull_request.number }}
+
+jobs:
+  fix:
+    if: >
+      github.event.review.state == 'changes_requested' &&
+      startsWith(github.event.review.user.login, 'm4ddin-vibe-reviewer')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+
+      - uses: ./.github/actions/toolchain
+        id: toolchain
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Der Review kommt vom Vibe-Bot; ohne diese Freigabe lehnt die Action Bot-Ausloeser ab.
+          allowed_bots: "m4ddin-vibe-reviewer[bot]"
+          # PRs von Claude selbst (Autor claude[bot]) gelten der Action sonst als "nicht vertrauenswuerdig":
+          # dann sperrt sie Build- und Testbefehle (dotnet, npm, composer ...). Fuer fremde PRs bleibt die Sperre.
+          restrict_untrusted_prs: ${{ github.event.pull_request.user.login == 'claude[bot]' && 'false' || 'true' }}
+          prompt: |
+            Du arbeitest an PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
+            Der Reviewer hat folgende Änderungen angefordert:
+
+            ${{ github.event.review.body }}
+
+            Setze jeden Punkt um. Wenn du einen Punkt für falsch hältst, setze ihn
+            nicht um, sondern begründe das kurz im PR-Kommentar.
+            Führe vorhandene Tests aus. Committe die Änderungen auf den aktuellen
+            Branch und pushe. Schreibe abschließend mit
+            gh pr comment ${{ github.event.pull_request.number }} --body "..." einen kurzen PR-Kommentar,
+            was du geändert hast bzw. warum du einen Punkt nicht umgesetzt hast.
+          claude_args: >-
+            --max-turns 30
+            --allowedTools "Bash(git *),Bash(gh pr comment *),Edit,Read,Write,${{ steps.toolchain.outputs.allowed-tools }}"
+
+      # Hat Claude nichts gepusht (Einwaende gegen das Review oder Fehler), startet Vibe nicht erneut
+      # und der Loop wuerde stillschweigend stehen bleiben. Dann den Menschen holen.
+      - name: Ohne neuen Commit an Mensch uebergeben
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_BEFORE: ${{ github.event.pull_request.head.sha }}
+        run: |
+          head_after=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+          if [ "$head_after" = "$HEAD_BEFORE" ]; then
+            gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label needs-human
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+              --body "Claude hat auf das Review hin nichts geändert (Einwände oder Fehler). Bitte manuell prüfen."
+          fi

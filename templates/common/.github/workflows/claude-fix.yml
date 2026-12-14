@@ -35,6 +35,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Der Review kommt vom Vibe-Bot; ohne diese Freigabe lehnt die Action Bot-Ausloeser ab.
           allowed_bots: "m4ddin-vibe-reviewer[bot]"
+          # PRs von Claude selbst (Autor claude[bot]) gelten der Action sonst als "nicht vertrauenswuerdig":
+          # dann sperrt sie Build- und Testbefehle (dotnet, npm, composer ...). Fuer fremde PRs bleibt die Sperre.
+          restrict_untrusted_prs: ${{ github.event.pull_request.user.login == 'claude[bot]' && 'false' || 'true' }}
           prompt: |
             Du arbeitest an PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
             Der Reviewer hat folgende Änderungen angefordert:
@@ -44,11 +47,12 @@ jobs:
             Setze jeden Punkt um. Wenn du einen Punkt für falsch hältst, setze ihn
             nicht um, sondern begründe das kurz im PR-Kommentar.
             Führe vorhandene Tests aus. Committe die Änderungen auf den aktuellen
-            Branch und pushe. Schreibe abschließend einen kurzen PR-Kommentar,
-            was du geändert hast.
+            Branch und pushe. Schreibe abschließend mit
+            gh pr comment ${{ github.event.pull_request.number }} --body "..." einen kurzen PR-Kommentar,
+            was du geändert hast bzw. warum du einen Punkt nicht umgesetzt hast.
           claude_args: >-
             --max-turns 30
-            --allowedTools "Bash(git *),Edit,Read,Write,${{ steps.toolchain.outputs.allowed-tools }}"
+            --allowedTools "Bash(git *),Bash(gh pr comment *),Edit,Read,Write,${{ steps.toolchain.outputs.allowed-tools }}"
 
       # Hat Claude nichts gepusht (Einwaende gegen das Review oder Fehler), startet Vibe nicht erneut
       # und der Loop wuerde stillschweigend stehen bleiben. Dann den Menschen holen.

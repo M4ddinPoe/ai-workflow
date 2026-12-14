@@ -55,6 +55,9 @@ if has MISTRAL_API_KEY; then echo "MISTRAL_API_KEY vorhanden"; else
 fi
 if has VIBE_APP_PRIVATE_KEY; then echo "VIBE_APP_PRIVATE_KEY vorhanden"; else
   if [ -z "${VIBE_KEY_FILE:-}" ]; then read -rp "Pfad zur .pem der Vibe-App: " VIBE_KEY_FILE; fi
+  VIBE_KEY_FILE=${VIBE_KEY_FILE/#\~/$HOME}
+  head -1 "$VIBE_KEY_FILE" | grep -q -- '-----BEGIN .*PRIVATE KEY-----' \
+    || { echo "$VIBE_KEY_FILE ist keine PEM-Datei (erste Zeile muss -----BEGIN ... PRIVATE KEY----- sein)"; exit 1; }
   gh secret set VIBE_APP_PRIVATE_KEY --repo "$REPO" < "$VIBE_KEY_FILE"
 fi
 

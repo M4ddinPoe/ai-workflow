@@ -3,7 +3,7 @@
 Dieses Repo beschreibt und enthält alles, damit Claude in meinen GitHub-Repos Issues selbstständig umsetzt,
 Vibe die Pull Requests prüft und ich über Matrix Bescheid bekomme und Rückfragen beantworten kann.
 
-Stand: 14.12.2026. Im Einsatz und getestet in `nextcloud_household_account_book`.
+Stand: 14.12.2026. Im Einsatz in `nextcloud_household_account_book` (PHP + Vue) und `LanguageLearningHub` (.NET 9 + Avalonia).
 
 ## Inhalt
 
@@ -16,7 +16,7 @@ Stand: 14.12.2026. Im Einsatz und getestet in `nextcloud_household_account_book`
 7. [Täglicher Gebrauch](#7-täglicher-gebrauch)
 8. [Fehlersuche](#8-fehlersuche)
 9. [Kosten](#9-kosten)
-10. [Beispiel: nextcloud_household_account_book](#10-beispiel-nextcloud_household_account_book)
+10. [Beispiele](#10-beispiele)
 
 ---
 
@@ -100,11 +100,11 @@ matrix-bridge/
   env.example                     Vorlage für /etc/claude-matrix-bridge/env
   claude-matrix-bridge.service    systemd-Unit
 reference/
-  nextcloud_household_account_book/.github/
-                                  vollständiges Beispiel: so ist es im Nextcloud-Repo eingerichtet
+  nextcloud_household_account_book/.github/   eingerichtetes Repo: PHP + Node
+  LanguageLearningHub/.github/                eingerichtetes Repo: .NET 9 mit global.json
 ```
 
-`reference/` zeigt ein fertig eingerichtetes Repo (PHP + Node), siehe Kapitel 10.
+`reference/` zeigt zwei fertig eingerichtete Repos, siehe Kapitel 10. Die drei Workflow-Dateien sind dort identisch mit `templates/common/`, nur die Toolchain unterscheidet sich.
 
 ---
 
@@ -270,6 +270,11 @@ Wichtige Einstellungen in `claude_args`:
   1. Fehlen Infos, implementiert Claude nichts und schreibt einen Abschnitt `### Rückfragen`. Das ist das Signal für die Matrix-Bridge.
   2. Nach der Umsetzung öffnet Claude selbst einen PR mit `Closes #N`. Ohne diese Regel postet die Action nur einen „Create PR“-Link.
 
+- `restrict_untrusted_prs`: Die Action behandelt PR-Autoren ohne bestätigte Schreibrechte als „nicht vertrauenswürdig“ und
+  sperrt dann Build- und Testbefehle (`dotnet`, `npm`, `composer`, …), auch wenn sie erlaubt sind. Das trifft auch
+  `claude[bot]` selbst, weil Claude seine PRs öffnet. Die Sperre wird deshalb nur für PRs von `claude[bot]` abgeschaltet,
+  für alle anderen Autoren bleibt sie aktiv.
+
 Claude liest zusätzlich die `CLAUDE.md` im Repo. Projektregeln (Branch-Namen, Prüfskripte wie `./verify.sh`) gehören dort hinein.
 
 Hinweis: Die Action bekommt ihr App-Token nur, wenn die laufende Workflow-Datei der auf `main` entspricht. Sonst wird der Lauf
@@ -283,6 +288,8 @@ Hinweis: Die Action bekommt ihr App-Token nur, wenn die laufende Workflow-Datei 
 testet, committet und pusht. Den Push sieht Vibe Review als neue Runde.
 
 - `allowed_bots: "m4ddin-vibe-reviewer[bot]"`: Ohne diese Zeile lehnt die Action einen Bot als Auslöser ab.
+- `restrict_untrusted_prs`: wie in 4.1, sonst kann Claude in seinen eigenen PRs nicht bauen und testen.
+- Claude darf `gh pr comment` nutzen und erklärt damit, was es geändert hat oder warum es einen Punkt nicht umsetzt.
 - Letzter Schritt *Ohne neuen Commit an Mensch übergeben*: Hat Claude nichts gepusht (weil es einen Punkt für falsch hält
   oder ein Fehler auftrat), würde Vibe nie neu starten. Der Schritt setzt dann `needs-human` und kommentiert.
 
@@ -294,7 +301,9 @@ Ablauf:
 1. Token der Vibe-App erzeugen (`VIBE_APP_ID`, `VIBE_APP_PRIVATE_KEY`).
 2. **Notbremse:** bisherige Reviews von `m4ddin-vibe-reviewer…` zählen. Bei 3 oder mehr: Label `needs-human`, Kommentar, Abbruch.
 3. Diff nach `.vibe-review/pr.diff` schreiben.
-4. Vibe (`mistral-vibe`) mit dem Prompt aus `vibe-review-prompt.md` ausführen. Vibe darf nur Dateien lesen.
+   Zusätzlich `.vibe-review/files.txt` mit der Übersicht der geänderten Dateien.
+4. Vibe (`mistral-vibe`) mit dem Prompt aus `vibe-review-prompt.md` ausführen, höchstens 40 Schritte. Vibe darf nur
+   `read_file` nutzen. Der Prompt sagt das ausdrücklich, weil jeder Versuch mit einem gesperrten Shell-Befehl einen Schritt kostet.
 5. Urteil auswerten. Die erste Zeile lautet `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck.
    - APPROVE: Review „approve“ und `gh pr merge --squash --auto --delete-branch`.
    - CHANGES: Review „request changes“, Text beginnt mit `@claude bitte folgende Punkte…`.
@@ -314,7 +323,7 @@ Damit unterscheidet sich zwischen den Repos nur diese eine Datei; die drei Workf
 | Stack | Inhalt der Toolchain | Erlaubte Befehle |
 |---|---|---|
 | `php` | PHP 8.3, Composer, `composer install` (Node optional einkommentieren) | `Bash(composer *),Bash(./vendor/bin/phpunit *),Bash(php *)` |
-| `dotnet` | .NET 10, `dotnet restore` | `Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *)` |
+| `dotnet` | .NET 10 (oder Version aus `global.json`), `dotnet restore` | `Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *)` |
 | `android` | Java 17 (Temurin), Gradle; Android SDK ist auf dem Runner vorinstalliert | `Bash(./gradlew *)` |
 | `dotnet-angular` | .NET 10 + Node 22, `npm ci` im Ordner `frontend` | .NET-Befehle plus `Bash(npm ci *),Bash(npm test *),Bash(npm run *),Bash(npx ng *)` |
 
@@ -459,6 +468,9 @@ Ein Repo auf einen anderen Stack umstellen: einfach die `action.yml` im Repo aus
 | Symptom | Ursache | Lösung |
 |---|---|---|
 | Claude hat umgesetzt, aber keinen PR geöffnet | Standardverhalten der Action: nur „Create PR“-Link | `gh pr create` in `--allowedTools` und die PR-Regel im `--append-system-prompt` (in den Vorlagen enthalten). Bis dahin den Link im Issue-Kommentar anklicken. |
+| Claude Fix läuft, pusht aber nichts, sofort `needs-human` | PR-Autor `claude[bot]` gilt als nicht vertrauenswürdig, Build-Befehle gesperrt (Log: „not confirmed to have write access“, `permission_denials_count`) | `restrict_untrusted_prs` wie in den Vorlagen |
+| Vibe-Job rot mit `Stopped: turn_limit` | Vibe hat seine Schritte verbraucht, oft mit gesperrten Shell-Befehlen | Prompt und `--max-turns 40` aus den Vorlagen |
+| Vibe-Job rot mit `Invalid keyData` | Secret `VIBE_APP_PRIVATE_KEY` enthält keinen gültigen PEM-Schlüssel | Secret aus der Datei neu setzen: `gh secret set VIBE_APP_PRIVATE_KEY --repo … < datei.pem` |
 | Claude Fix läuft nie (Status *skipped*) | Bot-Login im `if:` stimmt nicht | Login muss mit `m4ddin-vibe-reviewer` beginnen; `allowed_bots` gesetzt |
 | Vibe-Job rot mit „Kein gültiges Urteil von Vibe“ | Urteil nicht erkannt | Vorlage erkennt auch `**VERDICT: …**`; Ausgabe im Log von „Vibe Review ausführen“ prüfen |
 | Notbremse greift nie | Reviews werden mit falschem Login gezählt | `startswith("m4ddin-vibe-reviewer")` in `vibe-review.yml` |
@@ -505,24 +517,33 @@ Preise ändern sich. Vor größeren Entscheidungen auf den Preisseiten von Anthr
 
 ---
 
-## 10. Beispiel: nextcloud_household_account_book
+## 10. Beispiele
 
-Das Nextcloud-Repo ist seit dem 14.12.2026 auf die Vorlagen umgestellt (PR #24). `reference/` enthält genau diese Dateien.
-Die einzige Besonderheit ist die Toolchain: Die App hat ein PHP-Backend und ein Vue-Frontend, und `./verify.sh` braucht beides.
+### nextcloud_household_account_book (PHP + Vue)
+
+Die App hat ein PHP-Backend und ein Vue-Frontend, und `./verify.sh` braucht beides. Die Toolchain enthält:
 
 - PHP 8.4 (wie `config.platform.php` in `composer.json`) mit der Erweiterung `intl`, Composer, `composer install`
 - Node 22 (wie `engines` in `package.json`), `npm ci`
 - Erlaubte Befehle: `./verify.sh`, `composer`, `./vendor/bin/*`, `php`, `npm ci`, `npm run`, `npm test`
 
-Vor der Umstellung gab es dort diese Fehler, die in den Vorlagen behoben sind:
+### LanguageLearningHub (.NET 9 + Avalonia)
 
-| Problem | Folge |
-|---|---|
-| Claude Fix reagierte auf `vibe-reviewer…` statt `m4ddin-vibe-reviewer[bot]` | Claude Fix lief nie (behoben am 13.12., PR #19) |
-| Claude öffnete keinen PR | nur „Create PR“-Link im Issue (behoben am 13.12., PR #21) |
-| Vibe-Urteil in Fettdruck nicht erkannt | Vibe-Job brach ohne Review ab (behoben am 13.12., PR #21) |
-| Notbremse zählte Reviews von `vibe-reviewer…` | Zähler blieb 0, nach 3 Runden kein Abbruch (behoben in PR #24) |
-| Claude Fix ohne Toolchain | konnte weder testen noch `verify.sh` ausführen (behoben in PR #24) |
+- SDK aus `global.json` (`global-json-file` statt fester Version, das Repo verlangt 9.0.x)
+- `dotnet restore` und `dotnet tool restore` (XamlStyler für `./build.sh style`)
+- Erlaubte Befehle: `./build.sh` (Prüfskript laut `CLAUDE.md`) und die `dotnet`-Befehle
+
+### Behobene Fehler
+
+| Problem | Folge | Behoben |
+|---|---|---|
+| Claude Fix reagierte auf `vibe-reviewer…` statt `m4ddin-vibe-reviewer[bot]` | Claude Fix lief nie | Nextcloud #19 |
+| Claude öffnete keinen PR | nur „Create PR“-Link im Issue | Nextcloud #21 |
+| Vibe-Urteil in Fettdruck nicht erkannt | Vibe-Job brach ohne Review ab | Nextcloud #21 |
+| Notbremse zählte Reviews von `vibe-reviewer…` | nach 3 Runden kein Abbruch | Nextcloud #24 |
+| Claude Fix ohne Toolchain | konnte weder testen noch das Prüfskript ausführen | Nextcloud #24 |
+| Build-Befehle in Claudes eigenen PRs gesperrt | Claude Fix pushte nichts, sofort `needs-human` | Nextcloud #25, LanguageLearningHub #8 |
+| Vibe brach mit `turn_limit` ab | kein Review | Nextcloud #25, LanguageLearningHub (Vorlage übernommen) |
 
 **Bekannte Grenzen:**
 - Rückfragen erkennt die Bridge nur in Kommentaren von `claude[bot]`. Das reicht, weil Claude über die Action immer

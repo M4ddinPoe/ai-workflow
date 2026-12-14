@@ -1,0 +1,22 @@
+# Toolchain fuer LanguageLearningHub (.NET 9, Avalonia). Wird von claude.yml und claude-fix.yml aufgerufen.
+name: Toolchain
+description: .NET SDK laut global.json einrichten, Pakete und lokale Tools wiederherstellen
+outputs:
+  allowed-tools:
+    description: Befehle, die Claude zum Bauen und Testen ausfuehren darf (fuer --allowedTools)
+    value: ${{ steps.tools.outputs.allowed }}
+runs:
+  using: composite
+  steps:
+    # Erlaubte Befehle fuer Claude, kommagetrennt. So eng wie moeglich halten.
+    # ./build.sh ist laut CLAUDE.md das Pruefskript vor jedem Abschluss.
+    - id: tools
+      shell: bash
+      run: echo 'allowed=Bash(./build.sh),Bash(./build.sh *),Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *),Bash(dotnet tool restore)' >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json   # SDK-Version aus global.json (9.0.x)
+    - run: dotnet restore
+      shell: bash
+    - run: dotnet tool restore         # XamlStyler fuer ./build.sh style
+      shell: bash

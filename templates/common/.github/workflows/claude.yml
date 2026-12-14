@@ -45,6 +45,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           label_trigger: claude
+          # PRs von Claude selbst (Autor claude[bot]) gelten der Action sonst als "nicht vertrauenswuerdig":
+          # dann sperrt sie Build- und Testbefehle (dotnet, npm, composer ...). Fuer fremde PRs bleibt die Sperre.
+          restrict_untrusted_prs: ${{ (github.event.pull_request.user.login || github.event.issue.user.login) == 'claude[bot]' && 'false' || 'true' }}
           additional_permissions: |
             actions: read
           # gh pr create braucht kein eigenes GH_TOKEN: Die Action setzt es selbst auf das Token der

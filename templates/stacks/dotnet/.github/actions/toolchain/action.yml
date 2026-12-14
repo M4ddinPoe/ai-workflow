@@ -14,6 +14,7 @@ runs:
       run: echo 'allowed=Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *)' >> "$GITHUB_OUTPUT"
     - uses: actions/setup-dotnet@v5
       with:
-        dotnet-version: "10.0.x"    # an das TargetFramework anpassen
+        dotnet-version: "10.0.x"    # an das TargetFramework anpassen; hat das Repo eine global.json,
+                                    # stattdessen: global-json-file: global.json
     - run: dotnet restore
       shell: bash
