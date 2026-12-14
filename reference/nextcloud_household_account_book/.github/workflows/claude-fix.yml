@@ -37,7 +37,7 @@ jobs:
           allowed_bots: "m4ddin-vibe-reviewer[bot]"
           # PRs von Claude selbst (Autor claude[bot]) gelten der Action sonst als "nicht vertrauenswuerdig":
           # dann sperrt sie Build- und Testbefehle (dotnet, npm, composer ...). Fuer fremde PRs bleibt die Sperre.
-          restrict_untrusted_prs: ${{ github.event.pull_request.user.login == 'claude[bot]' && 'false' || 'true' }}
+          restrict_untrusted_prs: ${{ github.event.pull_request.user.login != 'claude[bot]' }}
           prompt: |
             Du arbeitest an PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
             Der Reviewer hat folgende Änderungen angefordert:
