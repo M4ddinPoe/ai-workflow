@@ -41,6 +41,16 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
+      # Die Action holt den Branch, bevor sie ihr eigenes Token einrichtet, und braucht dafuer kurz das
+      # Workflow-Token. Es steht hier direkt in .git/config, dort entfernt die Action es danach wieder.
+      # (Den Eintrag von actions/checkout v6 entfernt sie nicht, deshalb persist-credentials: false.)
+      - name: Git-Zugang fuer die Branch-Vorbereitung
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+
       - uses: ./.github/actions/toolchain
         id: toolchain
 
