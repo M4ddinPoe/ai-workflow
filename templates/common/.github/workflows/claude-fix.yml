@@ -49,13 +49,14 @@ jobs:
 
             Setze jeden Punkt um. Wenn du einen Punkt für falsch hältst, setze ihn
             nicht um, sondern begründe das kurz im PR-Kommentar.
-            Führe vorhandene Tests aus. Committe die Änderungen auf den aktuellen
+            Führe Shell-Befehle einzeln aus, nur die freigegebenen, ohne cd, && oder ;.
+            Pipes in head, tail, grep oder wc sind erlaubt. Führe vorhandene Tests aus. Committe die Änderungen auf den aktuellen
             Branch und pushe. Schreibe abschließend mit
             gh pr comment ${{ github.event.pull_request.number }} --body "..." einen kurzen PR-Kommentar,
             was du geändert hast bzw. warum du einen Punkt nicht umgesetzt hast.
           claude_args: >-
             --max-turns 30
-            --allowedTools "Bash(git *),Bash(gh pr comment *),Edit,Read,Write,${{ steps.toolchain.outputs.allowed-tools }}"
+            --allowedTools "Bash(git *),Bash(gh pr comment *),Bash(head *),Bash(tail *),Bash(grep *),Bash(wc *),Bash(ls *),Edit,Read,Write,${{ steps.toolchain.outputs.allowed-tools }}"
 
       # Hat Claude nichts gepusht (Einwaende gegen das Review oder Fehler), startet Vibe nicht erneut
       # und der Loop wuerde stillschweigend stehen bleiben. Dann den Menschen holen.

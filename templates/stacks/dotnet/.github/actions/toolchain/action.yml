@@ -11,7 +11,7 @@ runs:
     # Erlaubte Befehle fuer Claude, kommagetrennt. So eng wie moeglich halten.
     - id: tools
       shell: bash
-      run: echo 'allowed=Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *)' >> "$GITHUB_OUTPUT"
+      run: echo 'allowed=Bash(dotnet --version),Bash(dotnet --info),Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *)' >> "$GITHUB_OUTPUT"
     - uses: actions/setup-dotnet@v5
       with:
         dotnet-version: "10.0.x"    # an das TargetFramework anpassen; hat das Repo eine global.json,
