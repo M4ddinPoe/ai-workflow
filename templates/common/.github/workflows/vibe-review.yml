@@ -1,6 +1,8 @@
 # Vibe (Mistral) prueft jeden nicht-Entwurfs-PR. APPROVE: freigeben und mergen.
 # CHANGES: Review "Changes requested" mit "@claude ..."; das startet claude-fix.yml.
-# Nach 3 Vibe-Reviews: Label needs-human und Abbruch (Notbremse).
+# Nach 3 Runden "Changes requested": Label needs-human und Abbruch (Notbremse).
+# Liegt der PR hinter main, aktualisiert Vibe zuerst den Branch (neuer Lauf prueft dann den
+# aktuellen Stand). Bei Merge-Konflikten bittet Vibe Claude per @claude, sie zu loesen.
 name: Vibe Review
 
 on:
@@ -20,6 +22,8 @@ jobs:
     env:
       PR: ${{ github.event.pull_request.number }}
       REPO: ${{ github.repository }}
+      BASE: ${{ github.base_ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,7 +42,8 @@ jobs:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           n=$(gh api "repos/$REPO/pulls/$PR/reviews" \
-            --jq '[.[] | select(.user.login | startswith("m4ddin-vibe-reviewer"))] | length')
+            --jq '[.[] | select(.user.login | startswith("m4ddin-vibe-reviewer"))
+                   | select(.state == "CHANGES_REQUESTED")] | length')
           echo "count=$n" >> "$GITHUB_OUTPUT"
 
       - name: Notbremse nach 3 Runden
@@ -50,18 +55,35 @@ jobs:
           gh pr comment "$PR" --repo "$REPO" --body "3 Review-Runden erreicht – bitte manuell prüfen."
           exit 1
 
+      - name: Branch auf main aktualisieren
+        id: sync
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          behind=$(gh api "repos/$REPO/compare/$BASE...$HEAD_SHA" --jq .behind_by)
+          if [ "$behind" -eq 0 ]; then
+            echo "Branch ist aktuell."
+            exit 0
+          fi
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+          .github/scripts/sync-pr-branch.sh "$PR"
+
       - name: Diff vorbereiten
+        if: steps.sync.outputs.skip != 'true'
         run: |
           mkdir -p .vibe-review
           git diff "origin/${{ github.base_ref }}...HEAD" > .vibe-review/pr.diff
           git diff --stat "origin/${{ github.base_ref }}...HEAD" > .vibe-review/files.txt
 
       - uses: astral-sh/setup-uv@v5
+        if: steps.sync.outputs.skip != 'true'
 
       - name: Vibe installieren
+        if: steps.sync.outputs.skip != 'true'
         run: uv tool install mistral-vibe
 
       - name: Vibe Review ausführen
+        if: steps.sync.outputs.skip != 'true'
         env:
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
         run: |
@@ -72,13 +94,16 @@ jobs:
           cat vibe-out.txt
 
       - name: Ergebnis auf GitHub umsetzen
+        if: steps.sync.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           if grep -qE '^[*_ ]*VERDICT: APPROVE' vibe-out.txt; then
             gh pr review "$PR" --repo "$REPO" --approve \
               --body "$(grep -vE '^[*_ ]*VERDICT' vibe-out.txt)"
-            gh pr merge "$PR" --repo "$REPO" --squash --auto --delete-branch
+            # Scheitert der Merge (z. B. main hat sich inzwischen geaendert), Branch aktualisieren;
+            # der neue Stand wird dann erneut geprueft.
+            gh pr merge "$PR" --repo "$REPO" --squash --auto --delete-branch || .github/scripts/sync-pr-branch.sh "$PR"
           elif grep -qE '^[*_ ]*VERDICT: CHANGES' vibe-out.txt; then
             { echo "@claude bitte folgende Punkte aus dem Review umsetzen:"; echo;
               grep -vE '^[*_ ]*VERDICT' vibe-out.txt; } > body.md
