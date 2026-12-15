@@ -518,6 +518,7 @@ Ein Repo auf einen anderen Stack umstellen: einfach die `action.yml` im Repo aus
 | `RoomSendError: M_UNKNOWN non-create event for room of unknown version` | dasselbe: unbekannte Raum-ID | wie oben |
 | `WARNING Raum … ist verschluesselt` | E2E-verschlüsselter Raum | neuen Raum ohne Verschlüsselung anlegen (3.5) |
 | Antwort in Matrix kommt nicht im Issue an | Nicht mit *Antworten* oder im Thread reagiert, falscher Absender (`MATRIX_OWNER`) oder verschlüsselter Raum | `journalctl -u claude-matrix-bridge -f` nennt den Grund („Nachricht ignoriert: …“). Antworten-Funktion oder Thread benutzen; ❌ an der Nachricht heißt: GitHub-Kommentar fehlgeschlagen |
+| Claude meldet, `./build.sh …` oder `dotnet …` seien „nicht freigegeben“, obwohl sie in der Toolchain stehen | Claude hat den Befehl mit `cd`, `&&`, `;` oder einer Pipe kombiniert. Freigaben gelten für jeden Teil einzeln | Der Prompt verlangt einzelne Befehle; `head`, `tail`, `grep`, `wc` und `ls` sind für Pipes freigegeben. Fehlt ein Befehl wirklich, in `allowed=…` der Toolchain ergänzen |
 | `@claude`-Kommentar startet Claude nicht | `@claude` erst nachträglich in den Kommentar eingefügt | Bearbeitete Kommentare lösen nichts aus. Einen neuen Kommentar schreiben |
 | `Fehler beim Abfragen von <repo>` mit 404 | Bridge-Token hat keinen Zugriff auf das Repo | Repo im Fine-grained Token freigeben |
 | Nach der Matrix-Antwort startet Claude nicht | Kommentar stammt von einem Konto ohne Schreibrechte | Bridge-Token muss von dir (Repo-Owner) sein |

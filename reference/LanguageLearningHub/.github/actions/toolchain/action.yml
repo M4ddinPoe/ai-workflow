@@ -12,7 +12,7 @@ runs:
     # ./build.sh ist laut CLAUDE.md das Pruefskript vor jedem Abschluss.
     - id: tools
       shell: bash
-      run: echo 'allowed=Bash(./build.sh),Bash(./build.sh *),Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *),Bash(dotnet tool restore)' >> "$GITHUB_OUTPUT"
+      run: echo 'allowed=Bash(./build.sh),Bash(./build.sh *),Bash(dotnet --version),Bash(dotnet --info),Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *),Bash(dotnet tool restore)' >> "$GITHUB_OUTPUT"
     - uses: actions/setup-dotnet@v5
       with:
         global-json-file: global.json   # SDK-Version aus global.json (9.0.x)
