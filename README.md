@@ -3,6 +3,8 @@
 Dieses Repo beschreibt und enthält alles, damit Claude in meinen GitHub-Repos Issues selbstständig umsetzt,
 Vibe die Pull Requests prüft und ich über Matrix Bescheid bekomme und Rückfragen beantworten kann.
 
+> **Ausführliches Tutorial** mit Diagrammen, Rechte-Übersicht und Begründungen: [docs/tutorial/](docs/tutorial/README.md).
+
 Stand: 14.12.2026. Im Einsatz in `nextcloud_household_account_book` (PHP + Vue) und `LanguageLearningHub` (.NET 9 + Avalonia).
 
 ## Inhalt
@@ -109,6 +111,7 @@ matrix-bridge/
   requirements.txt
   env.example                     Vorlage für /etc/claude-matrix-bridge/env
   claude-matrix-bridge.service    systemd-Unit
+docs/tutorial/                    ausführliches Tutorial (Kapitel 1–6)
 reference/
   nextcloud_household_account_book/.github/   eingerichtetes Repo: PHP + Node
   LanguageLearningHub/.github/                eingerichtetes Repo: .NET 9 mit global.json
@@ -421,7 +424,7 @@ VIBE_APP_ID=123456 VIBE_KEY_FILE=~/keys/m4ddin-vibe-reviewer.pem \
 
 Das Skript
 1. legt im Klon den Branch `chore/ai-workflow` an und kopiert Workflows, Vibe-Prompt und Toolchain hinein (ohne Commit),
-2. legt die Labels `claude` und `needs-human` an,
+2. legt die Labels `claude`, `claude-queue` und `needs-human` an,
 3. setzt die Variable `VIBE_APP_ID`,
 4. fragt fehlende Secrets ab (`CLAUDE_CODE_OAUTH_TOKEN`, `MISTRAL_API_KEY`) und setzt sie samt `VIBE_APP_PRIVATE_KEY`.
 
@@ -457,7 +460,7 @@ Dieselben Schritte über die Weboberfläche:
 2. Settings → Secrets and variables → Actions:
    - *Secrets*: `CLAUDE_CODE_OAUTH_TOKEN`, `MISTRAL_API_KEY`, `VIBE_APP_PRIVATE_KEY`
    - *Variables*: `VIBE_APP_ID`
-3. Issues → Labels: `claude` und `needs-human` anlegen.
+3. Issues → Labels: `claude`, `claude-queue` und `needs-human` anlegen.
 4. Weiter mit 5.3.
 
 ### 5.5 Checkliste
