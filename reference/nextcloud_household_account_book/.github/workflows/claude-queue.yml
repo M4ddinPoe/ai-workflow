@@ -1,0 +1,54 @@
+# Warteschlange: Issues mit dem Label "claude-queue" bekommen nacheinander das Label "claude".
+# Das naechste Issue startet erst, wenn kein offenes Issue mehr "claude" traegt und kein PR
+# von Claude mehr offen ist, also nach Merge oder Schliessen des PRs, immer auf dem aktuellen main.
+# "claude" direkt setzen umgeht die Schlange (sofortiger, paralleler Lauf).
+name: Claude Queue
+
+on:
+  issues:
+    types: [labeled, unlabeled, closed]
+  pull_request:
+    types: [closed]
+  workflow_dispatch:   # von Hand anstossen (Actions -> Claude Queue -> Run workflow)
+
+concurrency:
+  group: claude-queue-${{ github.repository }}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      REPO: ${{ github.repository }}
+    steps:
+      # Das Label muss mit dem Token der Vibe-App gesetzt werden: Ereignisse, die das
+      # Workflow-Token ausloest, starten keine weiteren Workflows (also auch kein claude.yml).
+      - name: Bot-Token erzeugen
+        id: bot
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.VIBE_APP_ID }}
+          private-key: ${{ secrets.VIBE_APP_PRIVATE_KEY }}
+
+      - name: Naechstes Issue starten, wenn Claude frei ist
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          busy_issues=$(gh api "repos/$REPO/issues?state=open&labels=claude&per_page=100" \
+            --jq '[.[] | select(.pull_request == null)] | length')
+          busy_prs=$(gh api "repos/$REPO/pulls?state=open&per_page=100" \
+            --jq '[.[] | select(.user.login == "claude[bot]")] | length')
+          if [ "$busy_issues" -gt 0 ] || [ "$busy_prs" -gt 0 ]; then
+            echo "Claude ist beschaeftigt (Issues: $busy_issues, PRs: $busy_prs)."
+            exit 0
+          fi
+          next=$(gh api "repos/$REPO/issues?state=open&labels=claude-queue&sort=created&direction=asc&per_page=100" \
+            --jq '[.[] | select(.pull_request == null)][0].number // empty')
+          if [ -z "$next" ]; then
+            echo "Warteschlange ist leer."
+            exit 0
+          fi
+          echo "Starte Issue #$next"
+          gh api -X DELETE "repos/$REPO/issues/$next/labels/claude-queue" > /dev/null
+          gh api "repos/$REPO/issues/$next/labels" -f "labels[]=claude" > /dev/null

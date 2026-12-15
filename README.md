@@ -25,7 +25,11 @@ Stand: 14.12.2026. Im Einsatz in `nextcloud_household_account_book` (PHP + Vue) 
 ### Ablauf
 
 ```
-Ich lege ein Issue an und setze das Label "claude"
+Ich lege Issues an und setze das Label "claude-queue"
+        │
+        ▼
+Claude Queue gibt dem ältesten Issue das Label "claude", sobald Claude frei ist
+(kein Issue mit "claude", kein offener PR von Claude). "claude" direkt setzen startet sofort.
         │
         ▼
 Claude (GitHub Action "Claude") liest das Issue
@@ -45,8 +49,11 @@ Claude setzt um, testet, pusht Branch claude/issue-N-… und öffnet selbst eine
         ▼
 Vibe Review (Mistral) prüft den PR
         │
+        ├── Branch hinter main ──► "Update branch", dann prüft Vibe erneut
+        │       └── Merge-Konflikt ──► "@claude Merge-Konflikt mit main" ──► Claude löst ihn und pusht
+        │
         ├── APPROVE ──► Vibe gibt frei und mergt (Squash, Branch wird gelöscht)
-        │                   └──► Matrix: "✅ PR gemerged"
+        │                   └──► Matrix: "✅ PR gemerged" ──► Claude Queue startet das nächste Issue
         │
         └── CHANGES ──► Review "Changes requested" mit "@claude …"
                             │
@@ -88,6 +95,9 @@ templates/
     workflows/claude.yml
     workflows/claude-fix.yml
     workflows/vibe-review.yml
+    workflows/claude-queue.yml    Warteschlange: Issues nacheinander abarbeiten
+    workflows/claude-pr-sync.yml  PRs von Claude nach Änderungen an main aktualisieren
+    scripts/sync-pr-branch.sh     Branch aktualisieren, bei Konflikt Claude fragen
     vibe-review-prompt.md
   stacks/<stack>/                 je Toolchain eine Variante
     .github/actions/toolchain/action.yml   Toolchain und erlaubte Befehle für Claude
@@ -104,7 +114,7 @@ reference/
   LanguageLearningHub/.github/                eingerichtetes Repo: .NET 9 mit global.json
 ```
 
-`reference/` zeigt zwei fertig eingerichtete Repos, siehe Kapitel 10. Die drei Workflow-Dateien sind dort identisch mit `templates/common/`, nur die Toolchain unterscheidet sich.
+`reference/` zeigt zwei fertig eingerichtete Repos, siehe Kapitel 10. Die Workflow-Dateien sind dort identisch mit `templates/common/`, nur die Toolchain unterscheidet sich.
 
 ---
 
@@ -256,7 +266,7 @@ Danach Label und Issue wieder entfernen. Das startet weder Claude noch Vibe.
 ### 4.1 `claude.yml` – Claude setzt Issues um
 
 **Auslöser:**
-- Label `claude` an einem Issue
+- Label `claude` an einem Issue (von dir gesetzt oder von der Warteschlange, siehe 4.7)
 - `@claude` in einem Issue- oder PR-Kommentar oder in einem Review von einem Menschen.
   Reviews von Bots (Vibe) übernimmt `claude-fix.yml`.
 
@@ -270,6 +280,9 @@ Wichtige Einstellungen in `claude_args`:
   1. Fehlen Infos, implementiert Claude nichts und schreibt einen Abschnitt `### Rückfragen`. Das ist das Signal für die Matrix-Bridge.
   2. Nach der Umsetzung öffnet Claude selbst einen PR mit `Closes #N`. Ohne diese Regel postet die Action nur einen „Create PR“-Link.
 
+- `allowed_bots: "m4ddin-vibe-reviewer[bot]"`: Die Vibe-App setzt das Label aus der Warteschlange und bittet bei
+  Merge-Konflikten per `@claude` um eine Lösung. Ohne diese Zeile lehnt die Action beides ab.
+- `fetch-depth: 0` und `git fetch`/`git merge` in `--allowedTools`: damit Claude `main` in seinen Branch mergen kann.
 - `restrict_untrusted_prs`: Die Action behandelt PR-Autoren ohne bestätigte Schreibrechte als „nicht vertrauenswürdig“ und
   sperrt dann Build- und Testbefehle (`dotnet`, `npm`, `composer`, …), auch wenn sie erlaubt sind. Das trifft auch
   `claude[bot]` selbst, weil Claude seine PRs öffnet. Die Sperre wird deshalb nur für PRs von `claude[bot]` abgeschaltet,
@@ -299,13 +312,17 @@ testet, committet und pusht. Den Push sieht Vibe Review als neue Runde.
 
 Ablauf:
 1. Token der Vibe-App erzeugen (`VIBE_APP_ID`, `VIBE_APP_PRIVATE_KEY`).
-2. **Notbremse:** bisherige Reviews von `m4ddin-vibe-reviewer…` zählen. Bei 3 oder mehr: Label `needs-human`, Kommentar, Abbruch.
-3. Diff nach `.vibe-review/pr.diff` schreiben.
+2. **Notbremse:** bisherige Reviews „Changes requested“ von `m4ddin-vibe-reviewer…` zählen. Bei 3 oder mehr: Label `needs-human`, Kommentar, Abbruch.
+   Freigaben zählen nicht mit, weil ein aktualisierter Branch erneut geprüft wird.
+3. **Branch aktualisieren:** Liegt der PR hinter `main`, ruft Vibe „Update branch“ auf und beendet den Lauf. Der neue
+   Stand startet einen neuen Lauf, Vibe prüft also immer gegen das aktuelle `main`. Bei einem Merge-Konflikt siehe 4.7.
+4. Diff nach `.vibe-review/pr.diff` schreiben.
    Zusätzlich `.vibe-review/files.txt` mit der Übersicht der geänderten Dateien.
-4. Vibe (`mistral-vibe`) mit dem Prompt aus `vibe-review-prompt.md` ausführen, höchstens 40 Schritte. Vibe darf nur
+5. Vibe (`mistral-vibe`) mit dem Prompt aus `vibe-review-prompt.md` ausführen, höchstens 40 Schritte. Vibe darf nur
    `read_file` nutzen. Der Prompt sagt das ausdrücklich, weil jeder Versuch mit einem gesperrten Shell-Befehl einen Schritt kostet.
-5. Urteil auswerten. Die erste Zeile lautet `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck.
-   - APPROVE: Review „approve“ und `gh pr merge --squash --auto --delete-branch`.
+6. Urteil auswerten. Die erste Zeile lautet `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck.
+   - APPROVE: Review „approve“ und `gh pr merge --squash --auto --delete-branch`. Scheitert der Merge, weil sich `main`
+     inzwischen geändert hat, aktualisiert Vibe den Branch und prüft erneut.
    - CHANGES: Review „request changes“, Text beginnt mit `@claude bitte folgende Punkte…`.
    - Kein Urteil erkannt: Der Job schlägt fehl, es wird kein Review gepostet.
 
@@ -335,6 +352,7 @@ Die Schreibweise `Bash(befehl *)` erlaubt den Befehl mit beliebigen Argumenten; 
 | Art | Name | Inhalt |
 |---|---|---|
 | Label | `claude` | Startet Claude an einem Issue |
+| Label | `claude-queue` | Stellt ein Issue in die Warteschlange (4.7) |
 | Label | `needs-human` | Wird gesetzt, wenn Claude und Vibe sich nicht einigen; löst die Matrix-Meldung aus |
 | Secret | `CLAUDE_CODE_OAUTH_TOKEN` | aus 3.1 |
 | Secret | `MISTRAL_API_KEY` | aus 3.4 |
@@ -358,6 +376,26 @@ Der Kommentar startet Claude erneut. Eine normale Nachricht ohne Antwort-Bezug w
 Beim allerersten Start merkt sich die Bridge nur den aktuellen Stand und meldet nichts Älteres.
 Schlägt das Senden fehl (Log: `ERROR Senden … fehlgeschlagen`), setzt die Bridge ihren Stand für dieses Repo zurück und
 versucht es beim nächsten Durchlauf erneut. Im Fehlerfall kann eine Meldung daher doppelt ankommen, verloren geht keine.
+
+### 4.7 Warteschlange und Merge-Konflikte
+
+**`claude-queue.yml`** arbeitet Issues nacheinander ab. Du setzt das Label `claude-queue` statt `claude`, auch an mehreren
+Issues auf einmal. Der Workflow gibt dem ältesten wartenden Issue das Label `claude`, aber nur, wenn Claude frei ist:
+- kein offenes Issue mit dem Label `claude` (Claude arbeitet oder wartet auf Antworten auf Rückfragen) und
+- kein offener PR von `claude[bot]` (auch keiner mit `needs-human`).
+
+Er läuft, wenn ein Label gesetzt oder entfernt, ein Issue geschlossen oder ein PR gemergt bzw. geschlossen wird, und
+von Hand unter *Actions → Claude Queue → Run workflow*. Das Label setzt er mit dem Token der Vibe-App, weil Ereignisse
+des normalen Workflow-Tokens keine weiteren Workflows starten. Das Label `claude` direkt zu setzen umgeht die Schlange.
+
+**Hängt die Schlange?** Meist trägt ein erledigtes Issue noch das Label `claude` (z. B. weil der PR ohne `Closes #N`
+gemergt oder ohne Merge geschlossen wurde). Label entfernen oder Issue schließen, dann geht es weiter.
+
+**Merge-Konflikte:** `claude-pr-sync.yml` läuft nach jedem Push auf `main` und aktualisiert offene PRs von Claude mit
+„Update branch“ (`.github/scripts/sync-pr-branch.sh`). Das ist nötig, weil ein PR mit Konflikt selbst keine Workflows
+mehr auslöst. Gibt es einen Konflikt, kommentiert die Vibe-App mit `@claude Merge-Konflikt mit main: …`. Claude mergt
+dann `main`, löst die Konflikte, testet und pusht, danach prüft Vibe normal weiter. Beim dritten Konflikt-Hinweis im
+selben PR setzt das Skript stattdessen `needs-human`.
 
 ---
 
@@ -428,7 +466,7 @@ Dieselben Schritte über die Weboberfläche:
 - [ ] Claude-App und Vibe-App für das Repo freigegeben
 - [ ] Secrets `CLAUDE_CODE_OAUTH_TOKEN`, `MISTRAL_API_KEY`, `VIBE_APP_PRIVATE_KEY`
 - [ ] Variable `VIBE_APP_ID`
-- [ ] Labels `claude`, `needs-human`
+- [ ] Labels `claude`, `claude-queue`, `needs-human`
 - [ ] Workflows und Toolchain auf `main`
 - [ ] Repo im Bridge-Token und in `GH_REPOS`, Bridge neu gestartet
 - [ ] Test-Issue durchgelaufen
@@ -451,7 +489,8 @@ Ein Repo auf einen anderen Stack umstellen: einfach die `action.yml` im Repo aus
 
 ## 7. Täglicher Gebrauch
 
-- **Neue Aufgabe:** Issue mit klarer Beschreibung und Akzeptanzkriterien anlegen, Label `claude` setzen.
+- **Neue Aufgabe:** Issue mit klarer Beschreibung und Akzeptanzkriterien anlegen, Label `claude-queue` setzen.
+  Die Issues kommen nacheinander dran (4.7). Mit `claude` statt `claude-queue` startet Claude sofort, auch parallel.
   Claude hält seinen Fortschritt in einem Kommentar im Issue fest.
 - **Rückfragen:** kommen als „❓ Rückfrage von Claude“ nach Matrix. Mit *Antworten* reagieren. Die Bridge bestätigt mit ✅.
   Alternativ direkt im Issue mit einem Kommentar, der `@claude` enthält.

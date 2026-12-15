@@ -8,7 +8,7 @@
 # Was das Skript macht:
 #   1. Workflows, Vibe-Prompt und die Toolchain des Stacks in den lokalen Klon kopieren
 #      (auf einem neuen Branch chore/ai-workflow, ohne Commit)
-#   2. Labels "claude" und "needs-human" anlegen
+#   2. Labels "claude", "claude-queue" und "needs-human" anlegen
 #   3. Repo-Variable VIBE_APP_ID setzen
 #   4. Fehlende Secrets abfragen und setzen (CLAUDE_CODE_OAUTH_TOKEN, MISTRAL_API_KEY, VIBE_APP_PRIVATE_KEY)
 #
@@ -35,6 +35,7 @@ git -C "$CLONE" status --short
 
 echo "== 2. Labels"
 gh label create claude      --repo "$REPO" --color 7057ff --description "Claude soll dieses Issue umsetzen" --force
+gh label create claude-queue --repo "$REPO" --color c5def5 --description "Wartet auf Claude (nacheinander)" --force
 gh label create needs-human --repo "$REPO" --color b60205 --description "Claude und Vibe einigen sich nicht" --force
 
 echo "== 3. Variable"

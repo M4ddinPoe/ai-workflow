@@ -1,0 +1,43 @@
+# Nach jeder Aenderung an main: offene PRs von Claude auf main aktualisieren.
+# Ein PR mit Merge-Konflikt loest selbst keine Workflows mehr aus, deshalb wird das hier geprueft.
+# Konflikte loest Claude auf @claude-Hinweis (siehe .github/scripts/sync-pr-branch.sh).
+name: Claude PR Sync
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: claude-pr-sync-${{ github.repository }}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Bot-Token erzeugen
+        id: bot
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.VIBE_APP_ID }}
+          private-key: ${{ secrets.VIBE_APP_PRIVATE_KEY }}
+
+      - name: PRs von Claude aktualisieren
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          prs=$(gh api "repos/$REPO/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.user.login == "claude[bot]") | select(.draft == false) | .number')
+          for pr in $prs; do
+            behind=$(gh api "repos/$REPO/compare/main...$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)" --jq .behind_by)
+            if [ "$behind" -gt 0 ]; then
+              .github/scripts/sync-pr-branch.sh "$pr" || echo "PR #$pr konnte nicht aktualisiert werden."
+            fi
+          done
