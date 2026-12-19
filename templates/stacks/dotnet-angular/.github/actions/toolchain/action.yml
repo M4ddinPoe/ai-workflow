@@ -16,13 +16,31 @@ runs:
       with:
         dotnet-version: "10.0.x"    # an das TargetFramework anpassen; hat das Repo eine global.json,
                                     # stattdessen: global-json-file: global.json
-    - run: dotnet restore
-      shell: bash
+    # Ohne Solution (z. B. beim Issue fuer das Projektgeruest) bricht dotnet restore mit MSB1003 ab
+    # und Claude startet gar nicht. Dann ueberspringen, Claude legt die Solution selbst an.
+    - shell: bash
+      run: |
+        if compgen -G '*.sln' >/dev/null || compgen -G '*.slnx' >/dev/null; then
+          dotnet restore
+        else
+          echo "Noch keine Solution im Hauptordner, dotnet restore wird uebersprungen."
+        fi
+    # Der npm-Cache braucht die Lock-Datei; ohne sie (Frontend noch nicht angelegt) bricht
+    # setup-node ab. Dann Node ohne Cache einrichten und npm ci ueberspringen.
     - uses: actions/setup-node@v6
+      if: hashFiles('frontend/package-lock.json') != ''     # Ordner des Angular-Projekts
       with:
         node-version: "22"
         cache: npm
         cache-dependency-path: frontend/package-lock.json   # Ordner des Angular-Projekts
-    - run: npm ci
-      shell: bash
-      working-directory: frontend                           # Ordner des Angular-Projekts
+    - uses: actions/setup-node@v6
+      if: hashFiles('frontend/package-lock.json') == ''     # Ordner des Angular-Projekts
+      with:
+        node-version: "22"
+    - shell: bash
+      run: |
+        if [ -f frontend/package-lock.json ]; then          # Ordner des Angular-Projekts
+          npm ci --prefix frontend
+        else
+          echo "Noch keine frontend/package-lock.json, npm ci wird uebersprungen."
+        fi
