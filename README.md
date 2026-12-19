@@ -100,9 +100,11 @@ templates/
     workflows/claude-queue.yml    Warteschlange: Issues nacheinander abarbeiten
     workflows/claude-pr-sync.yml  PRs von Claude nach Änderungen an main aktualisieren
     scripts/sync-pr-branch.sh     Branch aktualisieren, bei Konflikt Claude fragen
+    scripts/wait-for-ci.sh        Vibe wartet vor dem Merge auf ci.yml
     vibe-review-prompt.md
   stacks/<stack>/                 je Toolchain eine Variante
     .github/actions/toolchain/action.yml   Toolchain und erlaubte Befehle für Claude
+    .github/workflows/ci.yml               Build und Tests je PR (bisher: dotnet)
     (vorhanden: php, dotnet, android, dotnet-angular)
 scripts/
   setup-repo.sh                   richtet ein weiteres Repo ein (Kapitel 5)
@@ -323,7 +325,12 @@ Ablauf:
    Zusätzlich `.vibe-review/files.txt` mit der Übersicht der geänderten Dateien.
 5. Vibe (`mistral-vibe`) mit dem Prompt aus `vibe-review-prompt.md` ausführen, höchstens 40 Schritte. Vibe darf nur
    `read_file` nutzen. Der Prompt sagt das ausdrücklich, weil jeder Versuch mit einem gesperrten Shell-Befehl einen Schritt kostet.
-6. Urteil auswerten. Die erste Zeile lautet `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck.
+6. **Auf CI warten** (`.github/scripts/wait-for-ci.sh`): Gibt es `.github/workflows/ci.yml`, wartet Vibe auf dessen Lauf
+   für den PR-Head. Branch Protection mit Pflicht-Checks gibt es für private Repos im Free-Plan nicht, deshalb ist das die
+   einzige Sperre vor dem Merge. Der Job braucht dafür `actions: read` und liest mit `github.token`.
+7. Urteil auswerten. Die erste Zeile lautet `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck.
+   - CI rot oder kein CI-Lauf gefunden: Review „request changes“ mit Link und Ende des Logs, unabhängig vom Urteil.
+     Das startet `claude-fix.yml` und zählt für die Notbremse.
    - APPROVE: Review „approve“ und `gh pr merge --squash --auto --delete-branch`. Scheitert der Merge, weil sich `main`
      inzwischen geändert hat, aktualisiert Vibe den Branch und prüft erneut.
    - CHANGES: Review „request changes“, Text beginnt mit `@claude bitte folgende Punkte…`.
@@ -343,7 +350,7 @@ Damit unterscheidet sich zwischen den Repos nur diese eine Datei; die drei Workf
 | Stack | Inhalt der Toolchain | Erlaubte Befehle |
 |---|---|---|
 | `php` | PHP 8.3, Composer, `composer install` (Node optional einkommentieren) | `Bash(composer *),Bash(./vendor/bin/phpunit *),Bash(php *)` |
-| `dotnet` | .NET 10 (oder Version aus `global.json`), `dotnet restore` | `Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *)` |
+| `dotnet` | .NET 10 (oder Version aus `global.json`), `dotnet restore`, `dotnet tool restore` | `Bash(dotnet new *),Bash(dotnet restore *),Bash(dotnet tool restore),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *)` |
 | `android` | Java 17 (Temurin), Gradle; Android SDK ist auf dem Runner vorinstalliert | `Bash(./gradlew *)` |
 | `dotnet-angular` | .NET 10 + Node 22, `npm ci` im Ordner `frontend` | .NET-Befehle plus `Bash(npm ci *),Bash(npm test *),Bash(npm run *),Bash(npx ng *)` |
 
@@ -351,6 +358,11 @@ Fehlt die Projektdatei noch (Solution oder `.csproj`, `composer.json`, `frontend
 Projektgerüst anlegt, richtet die Toolchain nur die Werkzeuge ein und überspringt die Installation der Abhängigkeiten.
 Sonst bräche sie ab und Claude würde gar nicht starten. Für .NET steckt die Prüfung in
 `.github/scripts/restore-if-possible.sh`, ihr Test in `restore-if-possible.test.sh` daneben.
+
+Für `dotnet` liegt außerdem `.github/workflows/ci.yml` bei: Restore, Build und Tests auf Linux, übersprungen ohne
+Projektdatei. Andere Stacks haben noch keine CI-Vorlage; ohne `ci.yml` merged Vibe wie bisher ohne CI. Claude kann
+Dateien unter `.github/workflows/` nicht selbst anlegen (der App fehlt die Berechtigung `workflows`), `ci.yml` kommt
+deshalb von dir.
 
 Hat ein Projekt ein eigenes Prüfskript (z. B. `./verify.sh`), ergänze es in der Zeile `allowed=…`, z. B. `…,Bash(./verify.sh)`.
 Die Schreibweise `Bash(befehl *)` erlaubt den Befehl mit beliebigen Argumenten; für den Aufruf ganz ohne Argumente zusätzlich `Bash(befehl)` eintragen.

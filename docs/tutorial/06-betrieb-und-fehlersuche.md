@@ -89,6 +89,8 @@ Begründung, falls man sich fragt, ob man etwas „aufräumen“ kann.
 | Warteschlange `claude-queue` + PR Sync + Konflikt-Hinweis | Parallele Issues erzeugten Merge-Konflikte, Konflikt-PRs blieben liegen | ai-workflow #6 |
 | Notbremse zählt nur `CHANGES_REQUESTED` | Nach „Update branch“ zählten erneute Freigaben mit | ai-workflow #6 |
 | „Befehle einzeln“, `head`/`tail`/`grep`/`wc`/`ls`, `dotnet --version` | Zusammengesetzte Befehle wurden abgelehnt (LLH #18) | ai-workflow #7 |
+| Vibe merged nur mit grünem `ci.yml`, rotes CI wird zu „Changes requested“ | Vibe las nur den Diff, gebaut wurde vor dem Merge nie; Branch Protection gibt es im Free-Plan für private Repos nicht | huskety #18 |
+| `dotnet new`, `dotnet tool restore` in der .NET-Toolchain | Claude musste das Projektgerüst von Hand schreiben und konnte `./build.sh` nicht vorbereiten | huskety #18 |
 | Toolchain installiert Abhängigkeiten nur, wenn die Projektdatei existiert | Das Issue für das Projektgerüst scheiterte an `dotnet restore` ohne Solution | huskety #17 |
 | Bridge: Thread-Antworten, Log „ignoriert, weil …“ | Antworten aus Matrix gingen stumm verloren | ai-workflow #3 |
 | Unverschlüsselter Raum, Raum-ID ohne `:server` | Bridge konnte nichts lesen bzw. Raum nicht finden | 13.12. |

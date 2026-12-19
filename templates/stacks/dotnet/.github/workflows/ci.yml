@@ -1,0 +1,50 @@
+# Baut und testet jeden Pull Request und jeden Stand von main. Vibe Review wartet vor dem Merge
+# auf diesen Workflow (.github/scripts/wait-for-ci.sh); ohne ci.yml merged Vibe ohne CI.
+# An das Projekt anpassen: eigenes Pruefskript (z. B. ./build.sh) statt dotnet build/test,
+# weitere Betriebssysteme per Matrix, Android-Job mit "dotnet workload install android".
+# Solange es weder Solution noch Projektdatei gibt (Issue fuer das Projektgeruest), wird uebersprungen.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build und Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"    # an das TargetFramework anpassen; mit global.json:
+                                      # stattdessen: global-json-file: global.json
+      - name: Restore
+        id: restore
+        run: |
+          bash .github/scripts/restore-if-possible.sh | tee restore.log
+          if grep -q "uebersprungen" restore.log; then
+            echo "::notice::Noch keine Solution oder Projektdatei, Build und Tests werden uebersprungen."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.restore.outputs.skip != 'true'
+        run: dotnet build --no-restore --configuration Release
+      - name: Tests
+        if: steps.restore.outputs.skip != 'true'
+        run: dotnet test --no-build --configuration Release

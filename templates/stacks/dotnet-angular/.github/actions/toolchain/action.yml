@@ -9,9 +9,11 @@ runs:
   using: composite
   steps:
     # Erlaubte Befehle fuer Claude, kommagetrennt. So eng wie moeglich halten.
+    # dotnet new legt Projekte und Solution an; dotnet tool restore holt lokale Tools (z. B. XamlStyler).
+    # Hat das Projekt ein Pruefskript, ergaenzen, z. B. Bash(./build.sh),Bash(./build.sh *).
     - id: tools
       shell: bash
-      run: echo 'allowed=Bash(dotnet --version),Bash(dotnet --info),Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *),Bash(npm ci *),Bash(npm test *),Bash(npm run *),Bash(npx ng *)' >> "$GITHUB_OUTPUT"
+      run: echo 'allowed=Bash(dotnet --version),Bash(dotnet --info),Bash(dotnet new *),Bash(dotnet restore *),Bash(dotnet tool restore),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *),Bash(npm ci *),Bash(npm test *),Bash(npm run *),Bash(npx ng *)' >> "$GITHUB_OUTPUT"
     - uses: actions/setup-dotnet@v5
       with:
         dotnet-version: "10.0.x"    # an das TargetFramework anpassen; hat das Repo eine global.json,
@@ -21,6 +23,14 @@ runs:
     # Test: bash .github/scripts/restore-if-possible.test.sh
     - shell: bash
       run: bash .github/scripts/restore-if-possible.sh
+    # Lokale .NET-Tools, sobald es ein Tool-Manifest gibt.
+    - shell: bash
+      run: |
+        if [ -f .config/dotnet-tools.json ]; then
+          dotnet tool restore
+        else
+          echo "Noch kein .config/dotnet-tools.json, dotnet tool restore wird uebersprungen."
+        fi
     # Der npm-Cache braucht die Lock-Datei; ohne sie (Frontend noch nicht angelegt) bricht
     # setup-node ab. Dann Node ohne Cache einrichten und npm ci ueberspringen.
     - uses: actions/setup-node@v6

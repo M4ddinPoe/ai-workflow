@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Wartet auf den CI-Lauf (Workflow ci.yml) fuer einen Commit, damit Vibe nur gruene PRs merged.
+# Schreibt das Ergebnis nach $GITHUB_OUTPUT: result=success | failure | none (Repo hat kein ci.yml).
+# Bei failure stehen Link und Ende des Logs der roten Jobs in ci-failure.md.
+# Aufruf: wait-for-ci.sh <Commit-SHA>; braucht GH_TOKEN (mit actions: read) und REPO.
+set -euo pipefail
+sha="$1"
+workflow="${CI_WORKFLOW:-ci.yml}"
+out="${GITHUB_OUTPUT:-/dev/stdout}"
+attempts="${CI_FIND_ATTEMPTS:-30}"   # je 10 s: so lange darf der CI-Lauf brauchen, um zu erscheinen
+
+if [ ! -f ".github/workflows/$workflow" ]; then
+  echo "Kein $workflow im Repo, es gibt nichts abzuwarten."
+  echo "result=none" >> "$out"
+  exit 0
+fi
+
+run_id=""
+for _ in $(seq 1 "$attempts"); do
+  run_id=$(gh run list --repo "$REPO" --workflow "$workflow" --commit "$sha" --limit 1 \
+    --json databaseId --jq '.[0].databaseId // empty')
+  [ -n "$run_id" ] && break
+  sleep 10
+done
+
+if [ -z "$run_id" ]; then
+  echo "Kein CI-Lauf fuer $sha gefunden."
+  echo "Fuer Commit $sha wurde kein CI-Lauf ($workflow) gefunden." > ci-failure.md
+  echo "result=failure" >> "$out"
+  exit 0
+fi
+
+echo "Warte auf CI-Lauf $run_id ..."
+if gh run watch "$run_id" --repo "$REPO" --exit-status --interval 30 > /dev/null; then
+  echo "CI ist gruen."
+  echo "result=success" >> "$out"
+  exit 0
+fi
+
+url=$(gh run view "$run_id" --repo "$REPO" --json url --jq .url)
+echo "CI ist fehlgeschlagen: $url"
+{
+  echo "CI-Lauf fehlgeschlagen: $url"
+  echo
+  echo "Ende des Logs der fehlgeschlagenen Schritte:"
+  echo
+  echo "~~~"
+  gh run view "$run_id" --repo "$REPO" --log-failed | tail -n 80 || true
+  echo "~~~"
+} > ci-failure.md
+echo "result=failure" >> "$out"
