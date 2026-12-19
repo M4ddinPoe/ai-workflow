@@ -16,12 +16,8 @@ runs:
       with:
         dotnet-version: "10.0.x"    # an das TargetFramework anpassen; hat das Repo eine global.json,
                                     # stattdessen: global-json-file: global.json
-    # Ohne Solution (z. B. beim Issue fuer das Projektgeruest) bricht dotnet restore mit MSB1003 ab
-    # und Claude startet gar nicht. Dann ueberspringen, Claude legt die Solution selbst an.
+    # Ohne Solution und Projektdatei (z. B. beim Issue fuer das Projektgeruest) bricht dotnet restore
+    # mit MSB1003 ab und Claude startet gar nicht. Dann ueberspringen, Claude legt die Solution selbst an.
+    # Test: bash .github/scripts/restore-if-possible.test.sh
     - shell: bash
-      run: |
-        if compgen -G '*.sln' >/dev/null || compgen -G '*.slnx' >/dev/null; then
-          dotnet restore
-        else
-          echo "Noch keine Solution im Hauptordner, dotnet restore wird uebersprungen."
-        fi
+      run: bash .github/scripts/restore-if-possible.sh

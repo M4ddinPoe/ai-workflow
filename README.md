@@ -347,9 +347,10 @@ Damit unterscheidet sich zwischen den Repos nur diese eine Datei; die drei Workf
 | `android` | Java 17 (Temurin), Gradle; Android SDK ist auf dem Runner vorinstalliert | `Bash(./gradlew *)` |
 | `dotnet-angular` | .NET 10 + Node 22, `npm ci` im Ordner `frontend` | .NET-Befehle plus `Bash(npm ci *),Bash(npm test *),Bash(npm run *),Bash(npx ng *)` |
 
-Fehlt die Projektdatei noch (Solution, `composer.json`, `frontend/package-lock.json`), etwa beim ersten Issue, das das
+Fehlt die Projektdatei noch (Solution oder `.csproj`, `composer.json`, `frontend/package-lock.json`), etwa beim ersten Issue, das das
 Projektgerüst anlegt, richtet die Toolchain nur die Werkzeuge ein und überspringt die Installation der Abhängigkeiten.
-Sonst bräche sie ab und Claude würde gar nicht starten.
+Sonst bräche sie ab und Claude würde gar nicht starten. Für .NET steckt die Prüfung in
+`.github/scripts/restore-if-possible.sh`, ihr Test in `restore-if-possible.test.sh` daneben.
 
 Hat ein Projekt ein eigenes Prüfskript (z. B. `./verify.sh`), ergänze es in der Zeile `allowed=…`, z. B. `…,Bash(./verify.sh)`.
 Die Schreibweise `Bash(befehl *)` erlaubt den Befehl mit beliebigen Argumenten; für den Aufruf ganz ohne Argumente zusätzlich `Bash(befehl)` eintragen.
