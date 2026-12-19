@@ -47,6 +47,7 @@ flowchart TD
 | Claude Fix pusht nichts, sofort `needs-human`; Log: „not confirmed to have write access“ | PR von `claude[bot]` gilt als nicht vertrauenswürdig, Build-Befehle gesperrt | `restrict_untrusted_prs` wie in den Vorlagen |
 | Vibe startet erst nach „Approve and run“ | Push lief mit dem Workflow-Token | `persist-credentials: false` beim Checkout |
 | `claude.yml`: `fatal: could not read Username` | Tag-Modus holt Branch vor dem eigenen Token | Schritt „Git-Zugang für die Branch-Vorbereitung“ |
+| `claude.yml` rot im Schritt Toolchain, Claude startet nicht; Log: `MSB1003: Specify a project or solution file` (oder `composer.json` / Lock-Datei fehlt) | Repo hat noch kein Projekt, das Issue soll das Gerüst erst anlegen | Toolchain überspringt die Installation ohne Projektdatei (in den Vorlagen); danach Label `claude` entfernen und neu setzen |
 | „Exiting due to workflow validation skip“ | Workflow-Datei im Lauf ≠ `main` | Erst mergen |
 | Vibe-Job rot: `Stopped: turn_limit` | Vibe hat Schritte mit gesperrten Shell-Befehlen verbraucht | Prompt sagt „nur read_file“, `--max-turns 40` |
 | Vibe-Job rot: „Kein gültiges Urteil von Vibe“ | erste Zeile nicht erkannt | Ausgabe im Log „Vibe Review ausführen“ ansehen; `grep` erkennt auch `**VERDICT: …**` |
@@ -88,6 +89,7 @@ Begründung, falls man sich fragt, ob man etwas „aufräumen“ kann.
 | Warteschlange `claude-queue` + PR Sync + Konflikt-Hinweis | Parallele Issues erzeugten Merge-Konflikte, Konflikt-PRs blieben liegen | ai-workflow #6 |
 | Notbremse zählt nur `CHANGES_REQUESTED` | Nach „Update branch“ zählten erneute Freigaben mit | ai-workflow #6 |
 | „Befehle einzeln“, `head`/`tail`/`grep`/`wc`/`ls`, `dotnet --version` | Zusammengesetzte Befehle wurden abgelehnt (LLH #18) | ai-workflow #7 |
+| Toolchain installiert Abhängigkeiten nur, wenn die Projektdatei existiert | Das Issue für das Projektgerüst scheiterte an `dotnet restore` ohne Solution | huskety #17 |
 | Bridge: Thread-Antworten, Log „ignoriert, weil …“ | Antworten aus Matrix gingen stumm verloren | ai-workflow #3 |
 | Unverschlüsselter Raum, Raum-ID ohne `:server` | Bridge konnte nichts lesen bzw. Raum nicht finden | 13.12. |
 

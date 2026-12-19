@@ -16,8 +16,15 @@ runs:
       with:
         php-version: "8.3"          # an das Projekt anpassen
         tools: composer
-    - run: composer install --no-interaction --prefer-dist
-      shell: bash
+    # Ohne composer.json (z. B. beim Issue fuer das Projektgeruest) bricht composer install ab
+    # und Claude startet gar nicht. Dann ueberspringen, Claude legt das Projekt selbst an.
+    - shell: bash
+      run: |
+        if [ -f composer.json ]; then
+          composer install --no-interaction --prefer-dist
+        else
+          echo "Noch keine composer.json, composer install wird uebersprungen."
+        fi
     # Fuer Nextcloud-Apps oder andere Projekte mit JS-Frontend zusaetzlich Node einkommentieren:
     # - uses: actions/setup-node@v6
     #   with:
