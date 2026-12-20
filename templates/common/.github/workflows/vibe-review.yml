@@ -3,21 +3,26 @@
 # PR aendert .github/workflows/: nur Kommentar und Label needs-human, Claude kann dort nicht pushen.
 # CHANGES: Review "Changes requested" mit "@claude ..."; das startet claude-fix.yml.
 # Nach 3 Runden "Changes requested": Label needs-human und Abbruch (Notbremse).
+# Label vibe-extra-round: erlaubt trotz Notbremse eine weitere Runde. Das Setzen startet sie,
+# nach dem Review entfernt Vibe das Label wieder. Fuer jede weitere Runde erneut setzen.
 # Liegt der PR hinter main, aktualisiert Vibe zuerst den Branch (neuer Lauf prueft dann den
 # aktuellen Stand). Bei Merge-Konflikten bittet Vibe Claude per @claude, sie zu loesen.
 name: Vibe Review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-
-concurrency:
-  group: vibe-review-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
 
 jobs:
   review:
-    if: github.event.pull_request.draft == false
+    # "labeled" nur fuer vibe-extra-round, nicht fuer needs-human, claude-queue usw.
+    if: >
+      github.event.pull_request.draft == false &&
+      (github.event.action != 'labeled' || github.event.label.name == 'vibe-extra-round')
+    # Auf Job-Ebene: Uebersprungene Laeufe (andere Labels) brechen so kein laufendes Review ab.
+    concurrency:
+      group: vibe-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -25,6 +30,7 @@ jobs:
     env:
       PR: ${{ github.event.pull_request.number }}
       REPO: ${{ github.repository }}
+      EXTRA_ROUND: ${{ contains(github.event.pull_request.labels.*.name, 'vibe-extra-round') }}
       BASE: ${{ github.base_ref }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
@@ -50,13 +56,21 @@ jobs:
           echo "count=$n" >> "$GITHUB_OUTPUT"
 
       - name: Notbremse nach 3 Runden
-        if: fromJSON(steps.rounds.outputs.count) >= 3
+        if: fromJSON(steps.rounds.outputs.count) >= 3 && env.EXTRA_ROUND != 'true'
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           gh pr edit "$PR" --repo "$REPO" --add-label needs-human
-          gh pr comment "$PR" --repo "$REPO" --body "3 Review-Runden erreicht – bitte manuell prüfen."
+          gh pr comment "$PR" --repo "$REPO" --body "3 Review-Runden erreicht – bitte manuell prüfen. Für eine weitere Runde das Label \`vibe-extra-round\` setzen."
           exit 1
+
+      - name: Extra-Runde freigeben
+        if: fromJSON(steps.rounds.outputs.count) >= 3 && env.EXTRA_ROUND == 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          echo "Label vibe-extra-round gesetzt: Notbremse für eine Runde ausgesetzt."
+          gh pr edit "$PR" --repo "$REPO" --remove-label needs-human || true
 
       - name: Branch auf main aktualisieren
         id: sync
@@ -130,6 +144,11 @@ jobs:
           CI_RESULT: ${{ steps.ci.outputs.result }}
           WORKFLOW_CHANGES: ${{ steps.scope.outputs.workflows }}
         run: |
+          # Extra-Runde verbraucht: Label vor dem Review entfernen, damit Claudes naechster Push
+          # wieder unter die Notbremse faellt.
+          if [ "$EXTRA_ROUND" = "true" ]; then
+            gh pr edit "$PR" --repo "$REPO" --remove-label vibe-extra-round || true
+          fi
           review=$(grep -vE '^[*_ ]*VERDICT' vibe-out.txt || true)
           # Urteil: Zeilen, die mit VERDICT beginnen (Markdown-Fettdruck erlaubt), muessen exakt
           # "VERDICT: APPROVE" oder "VERDICT: CHANGES" lauten und untereinander gleich sein.

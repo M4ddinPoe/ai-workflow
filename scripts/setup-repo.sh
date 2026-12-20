@@ -37,6 +37,7 @@ echo "== 2. Labels"
 gh label create claude      --repo "$REPO" --color 7057ff --description "Claude soll dieses Issue umsetzen" --force
 gh label create claude-queue --repo "$REPO" --color c5def5 --description "Wartet auf Claude (nacheinander)" --force
 gh label create needs-human --repo "$REPO" --color b60205 --description "Claude und Vibe einigen sich nicht" --force
+gh label create vibe-extra-round --repo "$REPO" --color fbca04 --description "Vibe darf trotz Notbremse noch eine Runde" --force
 
 echo "== 3. Variable"
 if [ -z "${VIBE_APP_ID:-}" ]; then read -rp "App-ID der Vibe-GitHub-App: " VIBE_APP_ID; fi

@@ -317,12 +317,15 @@ testet, committet und pusht. Den Push sieht Vibe Review als neue Runde.
 
 ### 4.3 `vibe-review.yml` und `vibe-review-prompt.md` – Vibe prüft
 
-**Auslöser:** PR geöffnet, neuer Push, wieder geöffnet oder *Ready for review*. **Entwürfe (Draft) werden übersprungen.**
+**Auslöser:** PR geöffnet, neuer Push, wieder geöffnet, *Ready for review* oder Label `vibe-extra-round` gesetzt
+(andere Labels starten nichts). **Entwürfe (Draft) werden übersprungen.**
 
 Ablauf:
 1. Token der Vibe-App erzeugen (`VIBE_APP_ID`, `VIBE_APP_PRIVATE_KEY`).
 2. **Notbremse:** bisherige Reviews „Changes requested“ von `m4ddin-vibe-reviewer…` zählen. Bei 3 oder mehr: Label `needs-human`, Kommentar, Abbruch.
    Freigaben zählen nicht mit, weil ein aktualisierter Branch erneut geprüft wird.
+   **Extra-Runde:** Trägt der PR das Label `vibe-extra-round`, greift die Notbremse nicht. Vibe entfernt `needs-human`,
+   prüft noch einmal und entfernt `vibe-extra-round` beim Posten des Ergebnisses. Jede weitere Runde braucht das Label erneut.
 3. **Branch aktualisieren:** Liegt der PR hinter `main`, ruft Vibe „Update branch“ auf und beendet den Lauf. Der neue
    Stand startet einen neuen Lauf, Vibe prüft also immer gegen das aktuelle `main`. Bei einem Merge-Konflikt siehe 4.7.
 4. Diff nach `.vibe-review/pr.diff` schreiben.
@@ -390,6 +393,7 @@ Die Schreibweise `Bash(befehl *)` erlaubt den Befehl mit beliebigen Argumenten; 
 | Label | `claude` | Startet Claude an einem Issue |
 | Label | `claude-queue` | Stellt ein Issue in die Warteschlange (4.7) |
 | Label | `needs-human` | Wird gesetzt, wenn Claude und Vibe sich nicht einigen oder ein PR Workflows ändert; löst die Matrix-Meldung aus |
+| Label | `vibe-extra-round` | Von Hand setzen: Vibe macht trotz Notbremse eine weitere Runde und entfernt das Label danach |
 | Secret | `CLAUDE_CODE_OAUTH_TOKEN` | aus 3.1 |
 | Secret | `MISTRAL_API_KEY` | aus 3.4 |
 | Secret | `VIBE_APP_PRIVATE_KEY` | Inhalt der `.pem` aus 3.3 |
@@ -457,7 +461,7 @@ VIBE_APP_ID=123456 VIBE_KEY_FILE=~/keys/m4ddin-vibe-reviewer.pem \
 
 Das Skript
 1. legt im Klon den Branch `chore/ai-workflow` an und kopiert Workflows, Vibe-Prompt und Toolchain hinein (ohne Commit),
-2. legt die Labels `claude`, `claude-queue` und `needs-human` an,
+2. legt die Labels `claude`, `claude-queue`, `needs-human` und `vibe-extra-round` an,
 3. setzt die Variable `VIBE_APP_ID`,
 4. fragt fehlende Secrets ab (`CLAUDE_CODE_OAUTH_TOKEN`, `MISTRAL_API_KEY`) und setzt sie samt `VIBE_APP_PRIVATE_KEY`.
 
@@ -493,7 +497,7 @@ Dieselben Schritte über die Weboberfläche:
 2. Settings → Secrets and variables → Actions:
    - *Secrets*: `CLAUDE_CODE_OAUTH_TOKEN`, `MISTRAL_API_KEY`, `VIBE_APP_PRIVATE_KEY`
    - *Variables*: `VIBE_APP_ID`
-3. Issues → Labels: `claude`, `claude-queue` und `needs-human` anlegen.
+3. Issues → Labels: `claude`, `claude-queue`, `needs-human` und `vibe-extra-round` anlegen.
 4. Weiter mit 5.3.
 
 ### 5.5 Checkliste
@@ -502,7 +506,7 @@ Dieselben Schritte über die Weboberfläche:
 - [ ] Claude-App und Vibe-App für das Repo freigegeben
 - [ ] Secrets `CLAUDE_CODE_OAUTH_TOKEN`, `MISTRAL_API_KEY`, `VIBE_APP_PRIVATE_KEY`
 - [ ] Variable `VIBE_APP_ID`
-- [ ] Labels `claude`, `claude-queue`, `needs-human`
+- [ ] Labels `claude`, `claude-queue`, `needs-human`, `vibe-extra-round`
 - [ ] Workflows und Toolchain auf `main`
 - [ ] Repo im Bridge-Token und in `GH_REPOS`, Bridge neu gestartet
 - [ ] Test-Issue durchgelaufen
@@ -533,7 +537,7 @@ Ein Repo auf einen anderen Stack umstellen: einfach die `action.yml` im Repo aus
 - **Nachsteuern an einem PR:** Kommentar mit `@claude …` im PR. Claude pusht auf denselben Branch.
 - **`needs-human` in Matrix:** PR ansehen. Entweder selbst korrigieren und mergen, oder mit `@claude …` eine klare
   Anweisung geben und das Label entfernen. Nach drei Vibe-Runden greift die Notbremse bei jedem weiteren Push erneut.
-  Dann selbst mergen oder den PR schließen.
+  Dann selbst mergen, den PR schließen oder mit dem Label `vibe-extra-round` genau eine weitere Runde erlauben.
 - **Workflow-Änderungen** immer als Draft-PR, sonst mergt Vibe sie ungeprüft.
 
 ---
