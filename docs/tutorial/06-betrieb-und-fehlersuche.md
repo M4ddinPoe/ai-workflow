@@ -51,7 +51,7 @@ flowchart TD
 | Claude Fix rot: Push abgelehnt, „refusing to allow a GitHub App to create or update workflow“ | Claude-App hat keine Berechtigung `workflows` | Workflow-PRs selbst umsetzen und mergen; Vibe setzt dafür `needs-human` (in den Vorlagen) |
 | „Exiting due to workflow validation skip“ | Workflow-Datei im Lauf ≠ `main` | Erst mergen |
 | Vibe-Job rot: `Stopped: turn_limit` | Vibe hat Schritte mit gesperrten Shell-Befehlen verbraucht | Prompt sagt „nur read_file“, `--max-turns 40` |
-| Vibe-Job rot: „Kein gültiges Urteil von Vibe“ | erste Zeile nicht erkannt | Ausgabe im Log „Vibe Review ausführen“ ansehen; `grep` erkennt auch `**VERDICT: …**` |
+| Vibe-Job rot: „Kein gültiges oder kein eindeutiges Urteil von Vibe“ | Urteilszeile nicht exakt (`APPROVED`, Text dahinter) oder widersprüchlich | Ausgabe im Log „Vibe Review ausführen“ ansehen; erkannt wird auch `**VERDICT: …**` |
 | Vibe-Job rot: `Invalid keyData` | `VIBE_APP_PRIVATE_KEY` ist kein gültiger PEM-Schlüssel | `gh secret set VIBE_APP_PRIVATE_KEY --repo … < datei.pem` |
 | Notbremse greift nie | Login in der Zählung falsch | `startswith("m4ddin-vibe-reviewer")` |
 | Bridge: `ERROR Dev-Bot ist nicht im Raum` / `M_UNKNOWN … room of unknown version` | Raum-ID mit angehängtem `:domain` | Raum-ID exakt aus Element |

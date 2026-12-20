@@ -337,9 +337,12 @@ Ablauf:
    Die Workflow-Dateien kann Claude ohnehin nicht ändern. `none` (kein CI nötig) gibt es nur, wenn Git sauber antwortet
    und `ci.yml` auf `main` fehlt; ein Git-Fehler oder ein fehlendes `origin/main` liefert kein Ergebnis.
    Vorher stellt Vibe fest, ob der PR `.github/workflows/` ändert, damit das auch bei gescheitertem Warten bekannt ist.
+   Scheitert dabei `git diff`, bricht der Lauf ab, ohne zu mergen.
 7. Urteil auswerten. Dieser Schritt läuft auch, wenn das Warten auf CI gescheitert ist (kein Ergebnis gilt als nicht
    grün), aber nur nach einem erfolgreichen Vibe-Lauf, also nicht nach der Notbremse. Die erste Zeile lautet
-   `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck.
+   `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck. Jede Zeile, die mit `VERDICT` beginnt, muss
+   exakt so lauten, und alle müssen übereinstimmen. `APPROVED`, Text dahinter oder widersprüchliche Urteile gelten als
+   kein Urteil. Zeilen davor (z. B. „Tool call denied …“) stören nicht.
    - PR ändert `.github/workflows/`: nur ein Review-Kommentar mit Urteil und CI-Ergebnis, dazu Label `needs-human`.
      Kein Merge und kein `@claude`, weil Claude dort nicht pushen kann (der Claude-App fehlt die Berechtigung `workflows`).
    - CI nicht grün (rot, kein Lauf gefunden, kein Ergebnis): Review „request changes“ mit Link und Ende des Logs,

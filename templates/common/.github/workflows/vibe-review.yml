@@ -101,8 +101,11 @@ jobs:
       - name: Aenderungen an Workflows erkennen
         id: scope
         if: steps.sync.outputs.skip != 'true'
+        # Pfadangabe statt grep: kein SIGPIPE. Zuweisung statt Pipe im if: scheitert git diff, bricht
+        # der Schritt ab (bash -e) und der Ergebnis-Schritt laeuft nicht.
         run: |
-          if git diff --name-only "origin/$BASE...HEAD" | grep -q '^\.github/workflows/'; then
+          changed=$(git diff --name-only "origin/$BASE...HEAD" -- .github/workflows/)
+          if [ -n "$changed" ]; then
             echo "workflows=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -128,14 +131,22 @@ jobs:
           WORKFLOW_CHANGES: ${{ steps.scope.outputs.workflows }}
         run: |
           review=$(grep -vE '^[*_ ]*VERDICT' vibe-out.txt || true)
-          verdict=$(grep -oE 'VERDICT: (APPROVE|CHANGES)' vibe-out.txt | head -n 1 || true)
+          # Urteil: Zeilen, die mit VERDICT beginnen (Markdown-Fettdruck erlaubt), muessen exakt
+          # "VERDICT: APPROVE" oder "VERDICT: CHANGES" lauten und untereinander gleich sein.
+          # "APPROVED", Text dahinter oder widerspruechliche Urteile gelten als kein Urteil.
+          verdicts=$(grep -E '^[*_ ]*VERDICT' vibe-out.txt | tr -d '\r' | sed -E 's/^[*_ ]+//; s/[*_ ]+$//' | sort -u || true)
+          case "$verdicts" in
+            "VERDICT: APPROVE") verdict=APPROVE ;;
+            "VERDICT: CHANGES") verdict=CHANGES ;;
+            *) verdict="" ;;
+          esac
 
           # Aendert der PR .github/workflows/, kann Claude nicht pushen. Dann nicht Claude rufen und nicht
           # mergen, sondern nur kommentieren: der Mensch prueft und merged selbst.
           if [ "$WORKFLOW_CHANGES" = "true" ]; then
             { echo "Dieser PR ändert Dateien unter \`.github/workflows/\`. Claude kann dort nicht pushen, deshalb"
               echo "merged Vibe nicht und ruft Claude nicht. Bitte selbst prüfen und mergen."; echo
-              echo "- Vibe-Urteil: ${verdict:-keins erkannt}"
+              echo "- Vibe-Urteil: ${verdict:-keins oder nicht eindeutig}"
               echo "- CI: ${CI_RESULT:-unbekannt}"; echo
               if [ -f ci-failure.md ]; then cat ci-failure.md; echo; fi
               echo "$review"; } > body.md
@@ -147,20 +158,20 @@ jobs:
             { echo "@claude bitte folgende Punkte aus dem Review umsetzen:"; echo;
               echo "1. CI ist nicht grün. Ursache beheben, ./build.sh muss grün sein."; echo;
               if [ -f ci-failure.md ]; then cat ci-failure.md; else echo "Kein Ergebnis vom Schritt \"Auf CI warten\"."; fi
-              if [ "$verdict" = "VERDICT: CHANGES" ]; then
+              if [ "$verdict" = "CHANGES" ]; then
                 echo; echo "Ausserdem aus dem Code-Review:"; echo
                 echo "$review"
               fi; } > body.md
             gh pr review "$PR" --repo "$REPO" --request-changes --body-file body.md
-          elif [ "$verdict" = "VERDICT: APPROVE" ]; then
+          elif [ "$verdict" = "APPROVE" ]; then
             gh pr review "$PR" --repo "$REPO" --approve --body "$review"
             # Scheitert der Merge (z. B. main hat sich inzwischen geaendert), Branch aktualisieren;
             # der neue Stand wird dann erneut geprueft.
             gh pr merge "$PR" --repo "$REPO" --squash --auto --delete-branch || .github/scripts/sync-pr-branch.sh "$PR"
-          elif [ "$verdict" = "VERDICT: CHANGES" ]; then
+          elif [ "$verdict" = "CHANGES" ]; then
             { echo "@claude bitte folgende Punkte aus dem Review umsetzen:"; echo;
               echo "$review"; } > body.md
             gh pr review "$PR" --repo "$REPO" --request-changes --body-file body.md
           else
-            echo "Kein gültiges Urteil von Vibe" && exit 1
+            echo "Kein gültiges oder kein eindeutiges Urteil von Vibe" && exit 1
           fi
