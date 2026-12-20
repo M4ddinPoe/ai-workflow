@@ -13,7 +13,15 @@ attempts="${CI_FIND_ATTEMPTS:-30}"   # je 10 s: so lange darf der CI-Lauf brauch
 
 base="${BASE:-main}"
 
-if ! git cat-file -e "origin/$base:.github/workflows/$workflow" 2>/dev/null; then
+# "none" nur, wenn Git sauber antwortet und die Datei auf dem Basis-Branch nachweislich fehlt.
+# Fehlt origin/$base oder scheitert Git, bricht das Skript ab: kein Ergebnis gilt als nicht gruen.
+if ! git rev-parse --verify --quiet "origin/$base^{commit}" > /dev/null; then
+  echo "origin/$base ist nicht verfuegbar, CI-Pflicht kann nicht geprueft werden." >&2
+  exit 1
+fi
+# Zuweisung statt $(...) im Test: nur so bricht set -e ab, wenn git ls-tree scheitert.
+listed=$(git ls-tree --name-only "origin/$base" -- ".github/workflows/$workflow")
+if [ -z "$listed" ]; then
   echo "Kein $workflow auf $base, es gibt nichts abzuwarten."
   echo "result=none" >> "$out"
   exit 0

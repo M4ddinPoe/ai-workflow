@@ -86,6 +86,7 @@ jobs:
         run: uv tool install mistral-vibe
 
       - name: Vibe Review ausführen
+        id: vibe
         if: steps.sync.outputs.skip != 'true'
         env:
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
@@ -95,6 +96,15 @@ jobs:
             --enabled-tools read_file \
             > vibe-out.txt
           cat vibe-out.txt
+
+      # Vor dem Warten auf CI: Das Ergebnis muss feststehen, auch wenn das Warten scheitert.
+      - name: Aenderungen an Workflows erkennen
+        id: scope
+        if: steps.sync.outputs.skip != 'true'
+        run: |
+          if git diff --name-only "origin/$BASE...HEAD" | grep -q '^\.github/workflows/'; then
+            echo "workflows=true" >> "$GITHUB_OUTPUT"
+          fi
 
       # Gemergt wird nur mit gruenem CI. Branch Protection mit Pflicht-Checks gibt es fuer dieses Repo nicht.
       # Das Skript kommt aus dem Basis-Branch, nicht aus dem PR: sonst koennte ein PR sein Ergebnis selbst
@@ -108,16 +118,10 @@ jobs:
           git show "origin/$BASE:.github/scripts/wait-for-ci.sh" > "$RUNNER_TEMP/wait-for-ci.sh"
           bash "$RUNNER_TEMP/wait-for-ci.sh" "$HEAD_SHA"
 
-      - name: Aenderungen an Workflows erkennen
-        id: scope
-        if: steps.sync.outputs.skip != 'true'
-        run: |
-          if git diff --name-only "origin/$BASE...HEAD" | grep -q '^\.github/workflows/'; then
-            echo "workflows=true" >> "$GITHUB_OUTPUT"
-          fi
-
+      # Laeuft auch, wenn "Auf CI warten" gescheitert ist (leeres CI_RESULT gilt als nicht gruen), aber nur
+      # nach einem erfolgreichen Vibe-Lauf: nicht nach der Notbremse und nicht ohne Urteil.
       - name: Ergebnis auf GitHub umsetzen
-        if: steps.sync.outputs.skip != 'true'
+        if: ${{ !cancelled() && steps.vibe.outcome == 'success' && steps.scope.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           CI_RESULT: ${{ steps.ci.outputs.result }}

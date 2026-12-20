@@ -334,8 +334,12 @@ Ablauf:
    ist das die einzige Sperre vor dem Merge. Der Job braucht dafür `actions: read` und liest mit `github.token`.
    Ob CI Pflicht ist, entscheidet `main`, nicht der PR: Ein PR, der `ci.yml` löscht, findet keinen Lauf und gilt als rot.
    Das Skript selbst holt Vibe aus `main` (`git show origin/$BASE:…`), damit ein PR sein Ergebnis nicht selbst setzen kann.
-   Die Workflow-Dateien kann Claude ohnehin nicht ändern.
-7. Urteil auswerten. Die erste Zeile lautet `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck.
+   Die Workflow-Dateien kann Claude ohnehin nicht ändern. `none` (kein CI nötig) gibt es nur, wenn Git sauber antwortet
+   und `ci.yml` auf `main` fehlt; ein Git-Fehler oder ein fehlendes `origin/main` liefert kein Ergebnis.
+   Vorher stellt Vibe fest, ob der PR `.github/workflows/` ändert, damit das auch bei gescheitertem Warten bekannt ist.
+7. Urteil auswerten. Dieser Schritt läuft auch, wenn das Warten auf CI gescheitert ist (kein Ergebnis gilt als nicht
+   grün), aber nur nach einem erfolgreichen Vibe-Lauf, also nicht nach der Notbremse. Die erste Zeile lautet
+   `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck.
    - PR ändert `.github/workflows/`: nur ein Review-Kommentar mit Urteil und CI-Ergebnis, dazu Label `needs-human`.
      Kein Merge und kein `@claude`, weil Claude dort nicht pushen kann (der Claude-App fehlt die Berechtigung `workflows`).
    - CI nicht grün (rot, kein Lauf gefunden, kein Ergebnis): Review „request changes“ mit Link und Ende des Logs,
