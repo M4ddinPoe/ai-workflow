@@ -54,6 +54,10 @@ Vibe Review (Mistral) prüft den PR
         ├── Branch hinter main ──► "Update branch", dann prüft Vibe erneut
         │       └── Merge-Konflikt ──► "@claude Merge-Konflikt mit main" ──► Claude löst ihn und pusht
         │
+        ├── PR ändert .github/workflows/ ──► nur Kommentar + Label needs-human, du mergst selbst
+        │
+        ├── CI nicht grün ──► Review "Changes requested" mit Log-Ende ──► Claude Fix (wie CHANGES)
+        │
         ├── APPROVE ──► Vibe gibt frei und mergt (Squash, Branch wird gelöscht)
         │                   └──► Matrix: "✅ PR gemerged" ──► Claude Queue startet das nächste Issue
         │
@@ -325,12 +329,17 @@ Ablauf:
    Zusätzlich `.vibe-review/files.txt` mit der Übersicht der geänderten Dateien.
 5. Vibe (`mistral-vibe`) mit dem Prompt aus `vibe-review-prompt.md` ausführen, höchstens 40 Schritte. Vibe darf nur
    `read_file` nutzen. Der Prompt sagt das ausdrücklich, weil jeder Versuch mit einem gesperrten Shell-Befehl einen Schritt kostet.
-6. **Auf CI warten** (`.github/scripts/wait-for-ci.sh`): Gibt es `.github/workflows/ci.yml`, wartet Vibe auf dessen Lauf
-   für den PR-Head. Branch Protection mit Pflicht-Checks gibt es für private Repos im Free-Plan nicht, deshalb ist das die
-   einzige Sperre vor dem Merge. Der Job braucht dafür `actions: read` und liest mit `github.token`.
+6. **Auf CI warten** (`.github/scripts/wait-for-ci.sh`): Liegt `.github/workflows/ci.yml` auf `main`, wartet Vibe auf
+   dessen Lauf für den PR-Head. Branch Protection mit Pflicht-Checks gibt es für private Repos im Free-Plan nicht, deshalb
+   ist das die einzige Sperre vor dem Merge. Der Job braucht dafür `actions: read` und liest mit `github.token`.
+   Ob CI Pflicht ist, entscheidet `main`, nicht der PR: Ein PR, der `ci.yml` löscht, findet keinen Lauf und gilt als rot.
+   Das Skript selbst holt Vibe aus `main` (`git show origin/$BASE:…`), damit ein PR sein Ergebnis nicht selbst setzen kann.
+   Die Workflow-Dateien kann Claude ohnehin nicht ändern.
 7. Urteil auswerten. Die erste Zeile lautet `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck.
-   - CI rot oder kein CI-Lauf gefunden: Review „request changes“ mit Link und Ende des Logs, unabhängig vom Urteil.
-     Das startet `claude-fix.yml` und zählt für die Notbremse.
+   - PR ändert `.github/workflows/`: nur ein Review-Kommentar mit Urteil und CI-Ergebnis, dazu Label `needs-human`.
+     Kein Merge und kein `@claude`, weil Claude dort nicht pushen kann (der Claude-App fehlt die Berechtigung `workflows`).
+   - CI nicht grün (rot, kein Lauf gefunden, kein Ergebnis): Review „request changes“ mit Link und Ende des Logs,
+     unabhängig vom Urteil. Das startet `claude-fix.yml` und zählt für die Notbremse.
    - APPROVE: Review „approve“ und `gh pr merge --squash --auto --delete-branch`. Scheitert der Merge, weil sich `main`
      inzwischen geändert hat, aktualisiert Vibe den Branch und prüft erneut.
    - CHANGES: Review „request changes“, Text beginnt mit `@claude bitte folgende Punkte…`.
@@ -373,7 +382,7 @@ Die Schreibweise `Bash(befehl *)` erlaubt den Befehl mit beliebigen Argumenten; 
 |---|---|---|
 | Label | `claude` | Startet Claude an einem Issue |
 | Label | `claude-queue` | Stellt ein Issue in die Warteschlange (4.7) |
-| Label | `needs-human` | Wird gesetzt, wenn Claude und Vibe sich nicht einigen; löst die Matrix-Meldung aus |
+| Label | `needs-human` | Wird gesetzt, wenn Claude und Vibe sich nicht einigen oder ein PR Workflows ändert; löst die Matrix-Meldung aus |
 | Secret | `CLAUDE_CODE_OAUTH_TOKEN` | aus 3.1 |
 | Secret | `MISTRAL_API_KEY` | aus 3.4 |
 | Secret | `VIBE_APP_PRIVATE_KEY` | Inhalt der `.pem` aus 3.3 |

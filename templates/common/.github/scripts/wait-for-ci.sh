@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 # Wartet auf den CI-Lauf (Workflow ci.yml) fuer einen Commit, damit Vibe nur gruene PRs merged.
-# Schreibt das Ergebnis nach $GITHUB_OUTPUT: result=success | failure | none (Repo hat kein ci.yml).
+# Schreibt das Ergebnis nach $GITHUB_OUTPUT: result=success | failure | none (kein ci.yml auf dem Basis-Branch).
 # Bei failure stehen Link und Ende des Logs der roten Jobs in ci-failure.md.
-# Aufruf: wait-for-ci.sh <Commit-SHA>; braucht GH_TOKEN (mit actions: read) und REPO.
+# Ob CI Pflicht ist, entscheidet der Basis-Branch, nicht der PR: Ein PR, der ci.yml loescht, findet
+# keinen Lauf und gilt als rot. vibe-review.yml fuehrt dieses Skript deshalb auch aus dem Basis-Branch aus.
+# Aufruf: wait-for-ci.sh <Commit-SHA>; braucht GH_TOKEN (mit actions: read), REPO und BASE.
 set -euo pipefail
 sha="$1"
 workflow="${CI_WORKFLOW:-ci.yml}"
 out="${GITHUB_OUTPUT:-/dev/stdout}"
 attempts="${CI_FIND_ATTEMPTS:-30}"   # je 10 s: so lange darf der CI-Lauf brauchen, um zu erscheinen
 
-if [ ! -f ".github/workflows/$workflow" ]; then
-  echo "Kein $workflow im Repo, es gibt nichts abzuwarten."
+base="${BASE:-main}"
+
+if ! git cat-file -e "origin/$base:.github/workflows/$workflow" 2>/dev/null; then
+  echo "Kein $workflow auf $base, es gibt nichts abzuwarten."
   echo "result=none" >> "$out"
   exit 0
 fi

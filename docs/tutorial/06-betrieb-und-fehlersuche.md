@@ -48,6 +48,7 @@ flowchart TD
 | Vibe startet erst nach „Approve and run“ | Push lief mit dem Workflow-Token | `persist-credentials: false` beim Checkout |
 | `claude.yml`: `fatal: could not read Username` | Tag-Modus holt Branch vor dem eigenen Token | Schritt „Git-Zugang für die Branch-Vorbereitung“ |
 | `claude.yml` rot im Schritt Toolchain, Claude startet nicht; Log: `MSB1003: Specify a project or solution file` (oder `composer.json` / Lock-Datei fehlt) | Repo hat noch kein Projekt, das Issue soll das Gerüst erst anlegen | Toolchain überspringt die Installation ohne Projektdatei (in den Vorlagen); danach Label `claude` entfernen und neu setzen |
+| Claude Fix rot: Push abgelehnt, „refusing to allow a GitHub App to create or update workflow“ | Claude-App hat keine Berechtigung `workflows` | Workflow-PRs selbst umsetzen und mergen; Vibe setzt dafür `needs-human` (in den Vorlagen) |
 | „Exiting due to workflow validation skip“ | Workflow-Datei im Lauf ≠ `main` | Erst mergen |
 | Vibe-Job rot: `Stopped: turn_limit` | Vibe hat Schritte mit gesperrten Shell-Befehlen verbraucht | Prompt sagt „nur read_file“, `--max-turns 40` |
 | Vibe-Job rot: „Kein gültiges Urteil von Vibe“ | erste Zeile nicht erkannt | Ausgabe im Log „Vibe Review ausführen“ ansehen; `grep` erkennt auch `**VERDICT: …**` |
@@ -90,6 +91,8 @@ Begründung, falls man sich fragt, ob man etwas „aufräumen“ kann.
 | Notbremse zählt nur `CHANGES_REQUESTED` | Nach „Update branch“ zählten erneute Freigaben mit | ai-workflow #6 |
 | „Befehle einzeln“, `head`/`tail`/`grep`/`wc`/`ls`, `dotnet --version` | Zusammengesetzte Befehle wurden abgelehnt (LLH #18) | ai-workflow #7 |
 | Vibe merged nur mit grünem `ci.yml`, rotes CI wird zu „Changes requested“ | Vibe las nur den Diff, gebaut wurde vor dem Merge nie; Branch Protection gibt es im Free-Plan für private Repos nicht | huskety #18 |
+| CI-Pflicht und `wait-for-ci.sh` kommen aus `main` | Ein PR konnte `ci.yml` löschen oder das Skript ändern und so ohne CI gemergt werden | huskety #19 |
+| PRs, die `.github/workflows/` ändern: nur Kommentar + `needs-human` | Vibe rief Claude Fix, der Workflow-Dateien nicht pushen darf; der Lauf scheiterte | huskety #19 |
 | `dotnet new`, `dotnet tool restore` in der .NET-Toolchain | Claude musste das Projektgerüst von Hand schreiben und konnte `./build.sh` nicht vorbereiten | huskety #18 |
 | Toolchain installiert Abhängigkeiten nur, wenn die Projektdatei existiert | Das Issue für das Projektgerüst scheiterte an `dotnet restore` ohne Solution | huskety #17 |
 | Bridge: Thread-Antworten, Log „ignoriert, weil …“ | Antworten aus Matrix gingen stumm verloren | ai-workflow #3 |
