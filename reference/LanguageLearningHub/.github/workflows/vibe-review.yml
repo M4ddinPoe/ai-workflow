@@ -47,9 +47,13 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
-          n=$(gh api "repos/$REPO/pulls/$PR/reviews" \
+          # Nur "Changes requested" seit der letzten Freigabe zaehlen: Ein freigegebener PR (z. B. nach
+          # einer Extra-Runde), dessen Branch danach aktualisiert wird, loest so keine Notbremse aus.
+          n=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100" \
             --jq '[.[] | select(.user.login | startswith("m4ddin-vibe-reviewer"))
-                   | select(.state == "CHANGES_REQUESTED")] | length')
+                   | select(.state == "CHANGES_REQUESTED" or .state == "APPROVED") | .state]
+                  | ((to_entries | map(select(.value == "APPROVED")) | last | .key) // -1) as $i
+                  | .[($i + 1):] | length')
           echo "count=$n" >> "$GITHUB_OUTPUT"
 
       - name: Notbremse nach 3 Runden
@@ -108,15 +112,11 @@ jobs:
           cat vibe-out.txt
 
       - name: Ergebnis auf GitHub umsetzen
+        id: result
         if: steps.sync.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
-          # Extra-Runde verbraucht: Label vor dem Review entfernen, damit Claudes naechster Push
-          # wieder unter die Notbremse faellt.
-          if [ "$EXTRA_ROUND" = "true" ]; then
-            gh pr edit "$PR" --repo "$REPO" --remove-label vibe-extra-round || true
-          fi
           if grep -qE '^[*_ ]*VERDICT: APPROVE' vibe-out.txt; then
             gh pr review "$PR" --repo "$REPO" --approve \
               --body "$(grep -vE '^[*_ ]*VERDICT' vibe-out.txt)"
@@ -130,3 +130,12 @@ jobs:
           else
             echo "Kein gültiges Urteil von Vibe" && exit 1
           fi
+
+      # Extra-Runde verbraucht, aber nur wenn ein Ergebnis gepostet wurde (ohne gueltiges Urteil bleibt
+      # das Label fuer den naechsten Versuch). Claudes Push kommt erst Minuten spaeter und faellt
+      # dann wieder unter die Notbremse.
+      - name: Label vibe-extra-round entfernen
+        if: ${{ !cancelled() && steps.result.outcome == 'success' && env.EXTRA_ROUND == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: gh pr edit "$PR" --repo "$REPO" --remove-label vibe-extra-round
