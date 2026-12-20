@@ -1,4 +1,6 @@
-# Vibe (Mistral) prueft jeden nicht-Entwurfs-PR. APPROVE: freigeben und mergen.
+# Vibe (Mistral) prueft jeden nicht-Entwurfs-PR. APPROVE und CI gruen (ci.yml): freigeben und mergen.
+# CI nicht gruen: "Changes requested" mit dem Log-Ende, das startet claude-fix.yml.
+# PR aendert .github/workflows/: nur Kommentar und Label needs-human, Claude kann dort nicht pushen.
 # CHANGES: Review "Changes requested" mit "@claude ..."; das startet claude-fix.yml.
 # Nach 3 Runden "Changes requested": Label needs-human und Abbruch (Notbremse).
 # Liegt der PR hinter main, aktualisiert Vibe zuerst den Branch (neuer Lauf prueft dann den
@@ -19,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read   # CI-Lauf abwarten (wait-for-ci.sh)
     env:
       PR: ${{ github.event.pull_request.number }}
       REPO: ${{ github.repository }}
@@ -83,6 +86,7 @@ jobs:
         run: uv tool install mistral-vibe
 
       - name: Vibe Review ausführen
+        id: vibe
         if: steps.sync.outputs.skip != 'true'
         env:
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
@@ -93,21 +97,81 @@ jobs:
             > vibe-out.txt
           cat vibe-out.txt
 
-      - name: Ergebnis auf GitHub umsetzen
+      # Vor dem Warten auf CI: Das Ergebnis muss feststehen, auch wenn das Warten scheitert.
+      - name: Aenderungen an Workflows erkennen
+        id: scope
+        if: steps.sync.outputs.skip != 'true'
+        # Pfadangabe statt grep: kein SIGPIPE. Zuweisung statt Pipe im if: scheitert git diff, bricht
+        # der Schritt ab (bash -e) und der Ergebnis-Schritt laeuft nicht.
+        run: |
+          changed=$(git diff --name-only "origin/$BASE...HEAD" -- .github/workflows/)
+          if [ -n "$changed" ]; then
+            echo "workflows=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Gemergt wird nur mit gruenem CI. Branch Protection mit Pflicht-Checks gibt es fuer dieses Repo nicht.
+      # Das Skript kommt aus dem Basis-Branch, nicht aus dem PR: sonst koennte ein PR sein Ergebnis selbst
+      # setzen. Die Workflow-Datei selbst kann Claude nicht aendern (der Claude-App fehlt "workflows").
+      - name: Auf CI warten
+        id: ci
         if: steps.sync.outputs.skip != 'true'
         env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if grep -qE '^[*_ ]*VERDICT: APPROVE' vibe-out.txt; then
-            gh pr review "$PR" --repo "$REPO" --approve \
-              --body "$(grep -vE '^[*_ ]*VERDICT' vibe-out.txt)"
+          git show "origin/$BASE:.github/scripts/wait-for-ci.sh" > "$RUNNER_TEMP/wait-for-ci.sh"
+          bash "$RUNNER_TEMP/wait-for-ci.sh" "$HEAD_SHA"
+
+      # Laeuft auch, wenn "Auf CI warten" gescheitert ist (leeres CI_RESULT gilt als nicht gruen), aber nur
+      # nach einem erfolgreichen Vibe-Lauf: nicht nach der Notbremse und nicht ohne Urteil.
+      - name: Ergebnis auf GitHub umsetzen
+        if: ${{ !cancelled() && steps.vibe.outcome == 'success' && steps.scope.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          CI_RESULT: ${{ steps.ci.outputs.result }}
+          WORKFLOW_CHANGES: ${{ steps.scope.outputs.workflows }}
+        run: |
+          review=$(grep -vE '^[*_ ]*VERDICT' vibe-out.txt || true)
+          # Urteil: Zeilen, die mit VERDICT beginnen (Markdown-Fettdruck erlaubt), muessen exakt
+          # "VERDICT: APPROVE" oder "VERDICT: CHANGES" lauten und untereinander gleich sein.
+          # "APPROVED", Text dahinter oder widerspruechliche Urteile gelten als kein Urteil.
+          verdicts=$(grep -E '^[*_ ]*VERDICT' vibe-out.txt | tr -d '\r' | sed -E 's/^[*_ ]+//; s/[*_ ]+$//' | sort -u || true)
+          case "$verdicts" in
+            "VERDICT: APPROVE") verdict=APPROVE ;;
+            "VERDICT: CHANGES") verdict=CHANGES ;;
+            *) verdict="" ;;
+          esac
+
+          # Aendert der PR .github/workflows/, kann Claude nicht pushen. Dann nicht Claude rufen und nicht
+          # mergen, sondern nur kommentieren: der Mensch prueft und merged selbst.
+          if [ "$WORKFLOW_CHANGES" = "true" ]; then
+            { echo "Dieser PR ändert Dateien unter \`.github/workflows/\`. Claude kann dort nicht pushen, deshalb"
+              echo "merged Vibe nicht und ruft Claude nicht. Bitte selbst prüfen und mergen."; echo
+              echo "- Vibe-Urteil: ${verdict:-keins oder nicht eindeutig}"
+              echo "- CI: ${CI_RESULT:-unbekannt}"; echo
+              if [ -f ci-failure.md ]; then cat ci-failure.md; echo; fi
+              echo "$review"; } > body.md
+            gh pr review "$PR" --repo "$REPO" --comment --body-file body.md
+            gh pr edit "$PR" --repo "$REPO" --add-label needs-human
+          # CI nicht gruen (rot, kein Lauf, Schritt gescheitert): Aenderungen anfordern, damit Claude Fix
+          # es behebt (zaehlt fuer die Notbremse). Nur "none" (kein ci.yml auf dem Basis-Branch) erlaubt den Merge.
+          elif [ "$CI_RESULT" != "success" ] && [ "$CI_RESULT" != "none" ]; then
+            { echo "@claude bitte folgende Punkte aus dem Review umsetzen:"; echo;
+              echo "1. CI ist nicht grün. Ursache beheben, ./build.sh muss grün sein."; echo;
+              if [ -f ci-failure.md ]; then cat ci-failure.md; else echo "Kein Ergebnis vom Schritt \"Auf CI warten\"."; fi
+              if [ "$verdict" = "CHANGES" ]; then
+                echo; echo "Ausserdem aus dem Code-Review:"; echo
+                echo "$review"
+              fi; } > body.md
+            gh pr review "$PR" --repo "$REPO" --request-changes --body-file body.md
+          elif [ "$verdict" = "APPROVE" ]; then
+            gh pr review "$PR" --repo "$REPO" --approve --body "$review"
             # Scheitert der Merge (z. B. main hat sich inzwischen geaendert), Branch aktualisieren;
             # der neue Stand wird dann erneut geprueft.
             gh pr merge "$PR" --repo "$REPO" --squash --auto --delete-branch || .github/scripts/sync-pr-branch.sh "$PR"
-          elif grep -qE '^[*_ ]*VERDICT: CHANGES' vibe-out.txt; then
+          elif [ "$verdict" = "CHANGES" ]; then
             { echo "@claude bitte folgende Punkte aus dem Review umsetzen:"; echo;
-              grep -vE '^[*_ ]*VERDICT' vibe-out.txt; } > body.md
+              echo "$review"; } > body.md
             gh pr review "$PR" --repo "$REPO" --request-changes --body-file body.md
           else
-            echo "Kein gültiges Urteil von Vibe" && exit 1
+            echo "Kein gültiges oder kein eindeutiges Urteil von Vibe" && exit 1
           fi

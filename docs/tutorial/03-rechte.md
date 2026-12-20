@@ -193,7 +193,7 @@ nicht steht, ist **nicht** erlaubt.
 |---|---|---|
 | `claude.yml` | `contents: write`, `pull-requests: write`, `issues: write`, `id-token: write`, `actions: read` | `id-token` für den OIDC-Tausch gegen das Claude-App-Token. `actions: read` für die CI-Werkzeuge. Die Schreibrechte braucht die Action für Hilfsschritte (Branch vorbereiten, Kommentare). |
 | `claude-fix.yml` | `contents: write`, `pull-requests: write`, `issues: write`, `id-token: write` | wie oben; `issues: write` zusätzlich für den Schritt, der `needs-human` setzt |
-| `vibe-review.yml` | `contents: read` | Nur auschecken. **Alles Schreibende läuft über das Vibe-App-Token.** |
+| `vibe-review.yml` | `contents: read`, `actions: read` | Auschecken und den CI-Lauf abwarten (`wait-for-ci.sh`). **Alles Schreibende läuft über das Vibe-App-Token.** |
 | `claude-queue.yml` | `contents: read` | Labels setzt die Vibe-App, damit `claude.yml` startet |
 | `claude-pr-sync.yml` | `contents: read` | „Update branch“ und Kommentare über die Vibe-App |
 

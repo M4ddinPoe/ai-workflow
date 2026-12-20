@@ -54,6 +54,10 @@ Vibe Review (Mistral) prüft den PR
         ├── Branch hinter main ──► "Update branch", dann prüft Vibe erneut
         │       └── Merge-Konflikt ──► "@claude Merge-Konflikt mit main" ──► Claude löst ihn und pusht
         │
+        ├── PR ändert .github/workflows/ ──► nur Kommentar + Label needs-human, du mergst selbst
+        │
+        ├── CI nicht grün ──► Review "Changes requested" mit Log-Ende ──► Claude Fix (wie CHANGES)
+        │
         ├── APPROVE ──► Vibe gibt frei und mergt (Squash, Branch wird gelöscht)
         │                   └──► Matrix: "✅ PR gemerged" ──► Claude Queue startet das nächste Issue
         │
@@ -100,9 +104,11 @@ templates/
     workflows/claude-queue.yml    Warteschlange: Issues nacheinander abarbeiten
     workflows/claude-pr-sync.yml  PRs von Claude nach Änderungen an main aktualisieren
     scripts/sync-pr-branch.sh     Branch aktualisieren, bei Konflikt Claude fragen
+    scripts/wait-for-ci.sh        Vibe wartet vor dem Merge auf ci.yml
     vibe-review-prompt.md
   stacks/<stack>/                 je Toolchain eine Variante
     .github/actions/toolchain/action.yml   Toolchain und erlaubte Befehle für Claude
+    .github/workflows/ci.yml               Build und Tests je PR (bisher: dotnet)
     (vorhanden: php, dotnet, android, dotnet-angular)
 scripts/
   setup-repo.sh                   richtet ein weiteres Repo ein (Kapitel 5)
@@ -323,7 +329,24 @@ Ablauf:
    Zusätzlich `.vibe-review/files.txt` mit der Übersicht der geänderten Dateien.
 5. Vibe (`mistral-vibe`) mit dem Prompt aus `vibe-review-prompt.md` ausführen, höchstens 40 Schritte. Vibe darf nur
    `read_file` nutzen. Der Prompt sagt das ausdrücklich, weil jeder Versuch mit einem gesperrten Shell-Befehl einen Schritt kostet.
-6. Urteil auswerten. Die erste Zeile lautet `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck.
+6. **Auf CI warten** (`.github/scripts/wait-for-ci.sh`): Liegt `.github/workflows/ci.yml` auf `main`, wartet Vibe auf
+   dessen Lauf für den PR-Head. Branch Protection mit Pflicht-Checks gibt es für private Repos im Free-Plan nicht, deshalb
+   ist das die einzige Sperre vor dem Merge. Der Job braucht dafür `actions: read` und liest mit `github.token`.
+   Ob CI Pflicht ist, entscheidet `main`, nicht der PR: Ein PR, der `ci.yml` löscht, findet keinen Lauf und gilt als rot.
+   Das Skript selbst holt Vibe aus `main` (`git show origin/$BASE:…`), damit ein PR sein Ergebnis nicht selbst setzen kann.
+   Die Workflow-Dateien kann Claude ohnehin nicht ändern. `none` (kein CI nötig) gibt es nur, wenn Git sauber antwortet
+   und `ci.yml` auf `main` fehlt; ein Git-Fehler oder ein fehlendes `origin/main` liefert kein Ergebnis.
+   Vorher stellt Vibe fest, ob der PR `.github/workflows/` ändert, damit das auch bei gescheitertem Warten bekannt ist.
+   Scheitert dabei `git diff`, bricht der Lauf ab, ohne zu mergen.
+7. Urteil auswerten. Dieser Schritt läuft auch, wenn das Warten auf CI gescheitert ist (kein Ergebnis gilt als nicht
+   grün), aber nur nach einem erfolgreichen Vibe-Lauf, also nicht nach der Notbremse. Die erste Zeile lautet
+   `VERDICT: APPROVE` oder `VERDICT: CHANGES`, auch mit Markdown-Fettdruck. Jede Zeile, die mit `VERDICT` beginnt, muss
+   exakt so lauten, und alle müssen übereinstimmen. `APPROVED`, Text dahinter oder widersprüchliche Urteile gelten als
+   kein Urteil. Zeilen davor (z. B. „Tool call denied …“) stören nicht.
+   - PR ändert `.github/workflows/`: nur ein Review-Kommentar mit Urteil und CI-Ergebnis, dazu Label `needs-human`.
+     Kein Merge und kein `@claude`, weil Claude dort nicht pushen kann (der Claude-App fehlt die Berechtigung `workflows`).
+   - CI nicht grün (rot, kein Lauf gefunden, kein Ergebnis): Review „request changes“ mit Link und Ende des Logs,
+     unabhängig vom Urteil. Das startet `claude-fix.yml` und zählt für die Notbremse.
    - APPROVE: Review „approve“ und `gh pr merge --squash --auto --delete-branch`. Scheitert der Merge, weil sich `main`
      inzwischen geändert hat, aktualisiert Vibe den Branch und prüft erneut.
    - CHANGES: Review „request changes“, Text beginnt mit `@claude bitte folgende Punkte…`.
@@ -343,13 +366,19 @@ Damit unterscheidet sich zwischen den Repos nur diese eine Datei; die drei Workf
 | Stack | Inhalt der Toolchain | Erlaubte Befehle |
 |---|---|---|
 | `php` | PHP 8.3, Composer, `composer install` (Node optional einkommentieren) | `Bash(composer *),Bash(./vendor/bin/phpunit *),Bash(php *)` |
-| `dotnet` | .NET 10 (oder Version aus `global.json`), `dotnet restore` | `Bash(dotnet restore *),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *)` |
+| `dotnet` | .NET 10 (oder Version aus `global.json`), `dotnet restore`, `dotnet tool restore` | `Bash(dotnet new *),Bash(dotnet restore *),Bash(dotnet tool restore),Bash(dotnet build *),Bash(dotnet test *),Bash(dotnet format *)` |
 | `android` | Java 17 (Temurin), Gradle; Android SDK ist auf dem Runner vorinstalliert | `Bash(./gradlew *)` |
 | `dotnet-angular` | .NET 10 + Node 22, `npm ci` im Ordner `frontend` | .NET-Befehle plus `Bash(npm ci *),Bash(npm test *),Bash(npm run *),Bash(npx ng *)` |
 
-Fehlt die Projektdatei noch (Solution, `composer.json`, `frontend/package-lock.json`), etwa beim ersten Issue, das das
+Fehlt die Projektdatei noch (Solution oder `.csproj`, `composer.json`, `frontend/package-lock.json`), etwa beim ersten Issue, das das
 Projektgerüst anlegt, richtet die Toolchain nur die Werkzeuge ein und überspringt die Installation der Abhängigkeiten.
-Sonst bräche sie ab und Claude würde gar nicht starten.
+Sonst bräche sie ab und Claude würde gar nicht starten. Für .NET steckt die Prüfung in
+`.github/scripts/restore-if-possible.sh`, ihr Test in `restore-if-possible.test.sh` daneben.
+
+Für `dotnet` liegt außerdem `.github/workflows/ci.yml` bei: Restore, Build und Tests auf Linux, übersprungen ohne
+Projektdatei. Andere Stacks haben noch keine CI-Vorlage; ohne `ci.yml` merged Vibe wie bisher ohne CI. Claude kann
+Dateien unter `.github/workflows/` nicht selbst anlegen (der App fehlt die Berechtigung `workflows`), `ci.yml` kommt
+deshalb von dir.
 
 Hat ein Projekt ein eigenes Prüfskript (z. B. `./verify.sh`), ergänze es in der Zeile `allowed=…`, z. B. `…,Bash(./verify.sh)`.
 Die Schreibweise `Bash(befehl *)` erlaubt den Befehl mit beliebigen Argumenten; für den Aufruf ganz ohne Argumente zusätzlich `Bash(befehl)` eintragen.
@@ -360,7 +389,7 @@ Die Schreibweise `Bash(befehl *)` erlaubt den Befehl mit beliebigen Argumenten; 
 |---|---|---|
 | Label | `claude` | Startet Claude an einem Issue |
 | Label | `claude-queue` | Stellt ein Issue in die Warteschlange (4.7) |
-| Label | `needs-human` | Wird gesetzt, wenn Claude und Vibe sich nicht einigen; löst die Matrix-Meldung aus |
+| Label | `needs-human` | Wird gesetzt, wenn Claude und Vibe sich nicht einigen oder ein PR Workflows ändert; löst die Matrix-Meldung aus |
 | Secret | `CLAUDE_CODE_OAUTH_TOKEN` | aus 3.1 |
 | Secret | `MISTRAL_API_KEY` | aus 3.4 |
 | Secret | `VIBE_APP_PRIVATE_KEY` | Inhalt der `.pem` aus 3.3 |
