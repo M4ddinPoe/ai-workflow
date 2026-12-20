@@ -322,10 +322,11 @@ testet, committet und pusht. Den Push sieht Vibe Review als neue Runde.
 
 Ablauf:
 1. Token der Vibe-App erzeugen (`VIBE_APP_ID`, `VIBE_APP_PRIVATE_KEY`).
-2. **Notbremse:** bisherige Reviews „Changes requested“ von `m4ddin-vibe-reviewer…` zählen. Bei 3 oder mehr: Label `needs-human`, Kommentar, Abbruch.
-   Freigaben zählen nicht mit, weil ein aktualisierter Branch erneut geprüft wird.
+2. **Notbremse:** Reviews „Changes requested“ von `m4ddin-vibe-reviewer…` seit dessen letzter Freigabe zählen. Bei 3 oder mehr:
+   Label `needs-human`, Kommentar, Abbruch. Freigaben zählen nicht mit, weil ein aktualisierter Branch erneut geprüft wird;
+   ein bereits freigegebener PR löst die Notbremse beim Aktualisieren also nicht aus.
    **Extra-Runde:** Trägt der PR das Label `vibe-extra-round`, greift die Notbremse nicht. Vibe entfernt `needs-human`,
-   prüft noch einmal und entfernt `vibe-extra-round` beim Posten des Ergebnisses. Jede weitere Runde braucht das Label erneut.
+   prüft noch einmal und entfernt `vibe-extra-round`, sobald ein Ergebnis gepostet ist (ohne gültiges Urteil bleibt es stehen). Jede weitere Runde braucht das Label erneut.
 3. **Branch aktualisieren:** Liegt der PR hinter `main`, ruft Vibe „Update branch“ auf und beendet den Lauf. Der neue
    Stand startet einen neuen Lauf, Vibe prüft also immer gegen das aktuelle `main`. Bei einem Merge-Konflikt siehe 4.7.
 4. Diff nach `.vibe-review/pr.diff` schreiben.
