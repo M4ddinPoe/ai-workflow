@@ -50,7 +50,7 @@ jobs:
           # Nur "Changes requested" seit der letzten Freigabe zaehlen: Ein freigegebener PR (z. B. nach
           # einer Extra-Runde), dessen Branch danach aktualisiert wird, loest so keine Notbremse aus.
           n=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100" \
-            --jq '[.[] | select(.user.login | startswith("m4ddin-vibe-reviewer"))
+            --jq '[.[] | select(.user.login == "m4ddin-vibe-reviewer[bot]")
                    | select(.state == "CHANGES_REQUESTED" or .state == "APPROVED") | .state]
                   | ((to_entries | map(select(.value == "APPROVED")) | last | .key) // -1) as $i
                   | .[($i + 1):] | length')
