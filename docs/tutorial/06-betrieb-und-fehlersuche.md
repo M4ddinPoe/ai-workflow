@@ -50,7 +50,7 @@ flowchart TD
 | `claude.yml` rot im Schritt Toolchain, Claude startet nicht; Log: `MSB1003: Specify a project or solution file` (oder `composer.json` / Lock-Datei fehlt) | Repo hat noch kein Projekt, das Issue soll das Gerüst erst anlegen | Toolchain überspringt die Installation ohne Projektdatei (in den Vorlagen); danach Label `claude` entfernen und neu setzen |
 | Claude Fix rot: Push abgelehnt, „refusing to allow a GitHub App to create or update workflow“ | Claude-App hat keine Berechtigung `workflows` | Workflow-PRs selbst umsetzen und mergen; Vibe setzt dafür `needs-human` (in den Vorlagen) |
 | „Exiting due to workflow validation skip“ | Workflow-Datei im Lauf ≠ `main` | Erst mergen |
-| Vibe-Job rot: `Stopped: turn_limit` | Vibe hat Schritte mit gesperrten Shell-Befehlen verbraucht | Prompt sagt „nur read_file“, `--max-turns 40` |
+| Vibe-Job rot: `Stopped: turn_limit` | Vibe hat Schritte verbraucht: gesperrte Shell-Befehle oder großen Diff stückweise gelesen | Vorlagen: Diff im Prompt, „nur read_file“, bei Exit 3 kurzer zweiter Lauf |
 | Vibe-Job rot: „Kein gültiges oder kein eindeutiges Urteil von Vibe“ | Urteilszeile nicht exakt (`APPROVED`, Text dahinter) oder widersprüchlich | Ausgabe im Log „Vibe Review ausführen“ ansehen; erkannt wird auch `**VERDICT: …**` |
 | Vibe-Job rot: `Invalid keyData` | `VIBE_APP_PRIVATE_KEY` ist kein gültiger PEM-Schlüssel | `gh secret set VIBE_APP_PRIVATE_KEY --repo … < datei.pem` |
 | Notbremse greift nie | Login in der Zählung falsch | `startswith("m4ddin-vibe-reviewer")` |
@@ -85,6 +85,7 @@ Begründung, falls man sich fragt, ob man etwas „aufräumen“ kann.
 | Erlaubte Befehle als Output der Toolchain-Action | Repo-Variable war unsichtbar und nicht versioniert | 14.12. |
 | `restrict_untrusted_prs` nur für `claude[bot]` aus | In Claudes eigenen PRs waren Build-Befehle gesperrt | nextcloud #25, LLH #8 |
 | Vibe: nur `read_file`, `--max-turns 40`, Prompt sagt das | Vibe verbrauchte Schritte mit gesperrten Befehlen | nextcloud #25 |
+| Vibe: Diff im Prompt, zweiter Lauf bei Exit 3 | Großer PR (96 KB Diff, 39 Dateien): `Stopped: turn_limit` | huskety #30 |
 | `persist-credentials: false` | Pushes liefen als `github-actions[bot]`, Vibe brauchte „Approve and run“ | ai-workflow #4 |
 | Schritt „Git-Zugang für die Branch-Vorbereitung“ | Danach scheiterte `claude.yml` beim Holen des Branches | ai-workflow #5 |
 | Warteschlange `claude-queue` + PR Sync + Konflikt-Hinweis | Parallele Issues erzeugten Merge-Konflikte, Konflikt-PRs blieben liegen | ai-workflow #6 |

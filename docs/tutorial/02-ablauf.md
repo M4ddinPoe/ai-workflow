@@ -105,8 +105,8 @@ eigenen Branch** pushen dürfen. Den PR öffnet Claude selbst mit `gh pr create`
 „Create PR“-Link anbietet. Das ist eine Regel aus dem Systemprompt in `claude.yml`.
 
 **Schritte 10–12: Review.** `vibe-review.yml` erzeugt ein Token der Vibe-App, zählt die bisherigen Runden,
-prüft, ob der Branch aktuell ist, schreibt den Diff nach `.vibe-review/pr.diff` und lässt Vibe mit dem Prompt aus
-`vibe-review-prompt.md` urteilen. Vibe darf dabei **nur Dateien lesen**. Die erste Zeile der Antwort ist
+prüft, ob der Branch aktuell ist, hängt den Diff an den Prompt aus `vibe-review-prompt.md` an und lässt Vibe
+urteilen. Vibe darf dabei **nur Dateien lesen**. Die erste Zeile der Antwort ist
 `VERDICT: APPROVE` oder `VERDICT: CHANGES`. Den Rest erledigt ein Shell-Skript im Workflow, nicht Vibe selbst.
 
 **Schritte 13–15: Merge und nächstes Issue.** Der Squash-Merge schließt das Issue über `Closes #42`.

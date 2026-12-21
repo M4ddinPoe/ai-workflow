@@ -92,6 +92,18 @@ jobs:
           mkdir -p .vibe-review
           git diff "origin/${{ github.base_ref }}...HEAD" > .vibe-review/pr.diff
           git diff --stat "origin/${{ github.base_ref }}...HEAD" > .vibe-review/files.txt
+          # Diff direkt in den Prompt: read_file liefert hoechstens 64 KB je Aufruf, grosse PRs kosteten
+          # Vibe so viele Schritte, dass es am Schrittlimit scheiterte (Stopped: turn_limit, Exit 3).
+          # Nur sehr grosse Diffs bleiben draussen, dann liest Vibe pr.diff abschnittsweise.
+          {
+            cat .github/vibe-review-prompt.md
+            echo; echo "===== GEÄNDERTE DATEIEN ====="; cat .vibe-review/files.txt
+            if [ "$(wc -c < .vibe-review/pr.diff)" -le 300000 ]; then
+              echo; echo "===== DIFF ANFANG ====="; cat .vibe-review/pr.diff; echo "===== DIFF ENDE ====="
+            else
+              echo; echo "Der Diff ist zu groß für diesen Prompt. Lies .vibe-review/pr.diff abschnittsweise mit read_file (offset/limit)."
+            fi
+          } > .vibe-review/prompt.md
 
       - uses: astral-sh/setup-uv@v5
         if: steps.sync.outputs.skip != 'true'
@@ -104,12 +116,30 @@ jobs:
         if: steps.sync.outputs.skip != 'true'
         env:
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+        # Exit 3 = Schrittlimit (turn_limit) ohne Urteil: ein zweiter, kurzer Lauf, der nur anhand des
+        # Diffs im Prompt urteilt. Jeder andere Fehler bricht ab.
         run: |
-          vibe -p "$(cat .github/vibe-review-prompt.md)" \
+          rc=0
+          vibe --prompt-file .vibe-review/prompt.md \
             --max-turns 40 \
             --enabled-tools read_file \
-            > vibe-out.txt
+            > vibe-out.txt || rc=$?
           cat vibe-out.txt
+          if [ "$rc" -eq 3 ] && ! grep -qE '^[*_ ]*VERDICT' vibe-out.txt; then
+            echo "::warning::Vibe hat das Schrittlimit erreicht. Zweiter Lauf ohne weitere Dateizugriffe."
+            { cat .vibe-review/prompt.md; echo
+              echo "WICHTIG: Öffne keine Dateien mehr. Urteile nur anhand des Diffs oben und antworte sofort im verlangten Format."
+            } > .vibe-review/prompt-final.md
+            rc=0
+            vibe --prompt-file .vibe-review/prompt-final.md \
+              --max-turns 5 \
+              --enabled-tools read_file \
+              > vibe-out.txt || rc=$?
+            cat vibe-out.txt
+          fi
+          # Ein Urteil zaehlt auch, wenn Vibe danach noch ans Limit kam.
+          if [ "$rc" -eq 3 ] && grep -qE '^[*_ ]*VERDICT' vibe-out.txt; then rc=0; fi
+          exit "$rc"
 
       - name: Ergebnis auf GitHub umsetzen
         id: result
