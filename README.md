@@ -330,9 +330,13 @@ Ablauf:
 3. **Branch aktualisieren:** Liegt der PR hinter `main`, ruft Vibe „Update branch“ auf und beendet den Lauf. Der neue
    Stand startet einen neuen Lauf, Vibe prüft also immer gegen das aktuelle `main`. Bei einem Merge-Konflikt siehe 4.7.
 4. Diff nach `.vibe-review/pr.diff` schreiben.
-   Zusätzlich `.vibe-review/files.txt` mit der Übersicht der geänderten Dateien.
-5. Vibe (`mistral-vibe`) mit dem Prompt aus `vibe-review-prompt.md` ausführen, höchstens 40 Schritte. Vibe darf nur
+   Zusätzlich `.vibe-review/files.txt` mit der Übersicht der geänderten Dateien. Beides kommt zusammen mit
+   `vibe-review-prompt.md` in `.vibe-review/prompt.md`: Vibe muss den Diff nicht erst lesen (`read_file` liefert
+   höchstens 64 KB je Aufruf, große PRs kosteten sonst zu viele Schritte). Diffs über 300 KB bleiben draußen, dann liest Vibe `pr.diff` selbst.
+5. Vibe (`mistral-vibe`) mit `--prompt-file .vibe-review/prompt.md` ausführen, höchstens 40 Schritte. Vibe darf nur
    `read_file` nutzen. Der Prompt sagt das ausdrücklich, weil jeder Versuch mit einem gesperrten Shell-Befehl einen Schritt kostet.
+   Endet Vibe trotzdem am Schrittlimit (`Stopped: turn_limit`, Exit 3) ohne Urteil, folgt ein zweiter Lauf mit höchstens
+   5 Schritten, der nur anhand des Diffs im Prompt urteilt.
 6. **Auf CI warten** (`.github/scripts/wait-for-ci.sh`): Liegt `.github/workflows/ci.yml` auf `main`, wartet Vibe auf
    dessen Lauf für den PR-Head. Branch Protection mit Pflicht-Checks gibt es für private Repos im Free-Plan nicht, deshalb
    ist das die einzige Sperre vor dem Merge. Der Job braucht dafür `actions: read` und liest mit `github.token`.
@@ -549,7 +553,7 @@ Ein Repo auf einen anderen Stack umstellen: einfach die `action.yml` im Repo aus
 |---|---|---|
 | Claude hat umgesetzt, aber keinen PR geöffnet | Standardverhalten der Action: nur „Create PR“-Link | `gh pr create` in `--allowedTools` und die PR-Regel im `--append-system-prompt` (in den Vorlagen enthalten). Bis dahin den Link im Issue-Kommentar anklicken. |
 | Claude Fix läuft, pusht aber nichts, sofort `needs-human` | PR-Autor `claude[bot]` gilt als nicht vertrauenswürdig, Build-Befehle gesperrt (Log: „not confirmed to have write access“, `permission_denials_count`) | `restrict_untrusted_prs` wie in den Vorlagen |
-| Vibe-Job rot mit `Stopped: turn_limit` | Vibe hat seine Schritte verbraucht, oft mit gesperrten Shell-Befehlen | Prompt und `--max-turns 40` aus den Vorlagen |
+| Vibe-Job rot mit `Stopped: turn_limit` | Vibe hat seine Schritte verbraucht: gesperrte Shell-Befehle oder ein großer Diff, der stückweise gelesen wurde | Vorlagen übernehmen: Diff steht im Prompt, bei Exit 3 folgt ein kurzer zweiter Lauf |
 | Vibe-Job rot mit `Invalid keyData` | Secret `VIBE_APP_PRIVATE_KEY` enthält keinen gültigen PEM-Schlüssel | Secret aus der Datei neu setzen: `gh secret set VIBE_APP_PRIVATE_KEY --repo … < datei.pem` |
 | Claude Fix läuft nie (Status *skipped*) | Bot-Login im `if:` stimmt nicht | Login muss mit `m4ddin-vibe-reviewer` beginnen; `allowed_bots` gesetzt |
 | Vibe-Job rot mit „Kein gültiges Urteil von Vibe“ | Urteil nicht erkannt | Vorlage erkennt auch `**VERDICT: …**`; Ausgabe im Log von „Vibe Review ausführen“ prüfen |

@@ -138,9 +138,9 @@ würde einen veralteten Stand bewerten.
 | 3 | Bisherige Runden zählen | Reviews mit `CHANGES_REQUESTED` von `m4ddin-vibe-reviewer…` |
 | 4 | Notbremse | ab 3: `needs-human`, Kommentar, `exit 1` |
 | 5 | Branch auf main aktualisieren | `behind_by > 0` → `sync-pr-branch.sh`, Rest des Laufs überspringen (`skip=true`); der Update erzeugt einen neuen Lauf |
-| 6 | Diff vorbereiten | `.vibe-review/pr.diff` (Diff) und `.vibe-review/files.txt` (Übersicht) |
+| 6 | Diff vorbereiten | `.vibe-review/pr.diff` (Diff), `.vibe-review/files.txt` (Übersicht) und `.vibe-review/prompt.md` (Prompt + beides, Diff nur bis 300 KB) |
 | 7 | `uv` + `mistral-vibe` installieren | |
-| 8 | Vibe ausführen | `vibe -p "$(cat .github/vibe-review-prompt.md)" --max-turns 40 --enabled-tools read_file > vibe-out.txt` |
+| 8 | Vibe ausführen | `vibe --prompt-file .vibe-review/prompt.md --max-turns 40 --enabled-tools read_file > vibe-out.txt`; bei Exit 3 ohne Urteil ein zweiter Lauf mit `--max-turns 5`, der nur anhand des Diffs urteilt |
 | 9 | Ergebnis umsetzen | `grep` nach `VERDICT: APPROVE` (auch fett gedruckt) → `gh pr review --approve` + `gh pr merge --squash --auto --delete-branch` (scheitert der Merge, Branch aktualisieren). `VERDICT: CHANGES` → `gh pr review --request-changes` mit „@claude bitte folgende Punkte …“. Sonst Job rot. |
 
 ---
@@ -149,7 +149,7 @@ würde einen veralteten Stand bewerten.
 
 Reiner Text für das Modell:
 
-- **Arbeitsweise:** nur `read_file`; zuerst `files.txt`, dann `pr.diff`, weitere Dateien nur gezielt.
+- **Arbeitsweise:** nur `read_file`; Dateiliste und Diff stehen schon im Prompt, weitere Dateien nur gezielt (höchstens 10).
 - **Prüfkriterien:** Korrektheit, Bugs, Sicherheit, offensichtliche Performance-Probleme, Lesbarkeit, fehlende Tests.
   Reine Stilfragen ignorieren.
 - **Ausgabeformat:** erste Zeile `VERDICT: APPROVE` oder `VERDICT: CHANGES`, danach nummerierte Punkte mit Datei und Zeile
